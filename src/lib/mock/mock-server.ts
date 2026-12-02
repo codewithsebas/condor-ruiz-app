@@ -796,6 +796,16 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     return { status: 201, data: pub(db, r) };
   }
 
+  // Modo simulado: el comprobante no se guarda; solo se responde como si se hubiera recibido.
+  if (method === "POST" && path === "/reservations/proof") {
+    const form = opts.body instanceof FormData ? opts.body : null;
+    const r = db.reservations.find(
+      (x) =>
+        x.code.toUpperCase() === String(form?.get("code") ?? "").toUpperCase() &&
+        (!!form?.get("k") || x.guest.email.toLowerCase() === String(form?.get("email") ?? "").toLowerCase()),
+    );
+    return r ? { status: 201, data: pub(db, r) } : { status: 404, data: { error: "NOT_FOUND" } };
+  }
   if (method === "GET" && path === "/reservations/lookup") {
     const r = db.reservations.find(
       (x) =>
@@ -803,10 +813,11 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
           String(q.code || "")
             .trim()
             .toUpperCase() &&
-        x.guest.email.toLowerCase() ===
-          String(q.email || "")
-            .trim()
-            .toLowerCase(),
+        (!!q.k ||
+          x.guest.email.toLowerCase() ===
+            String(q.email || "")
+              .trim()
+              .toLowerCase()),
     );
     return r ? ok(pub(db, r)) : { status: 404, data: { error: "NOT_FOUND" } };
   }

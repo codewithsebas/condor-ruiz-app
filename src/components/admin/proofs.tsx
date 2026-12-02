@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { CheckIcon, CloseIcon, DownloadIcon, ExternalLinkIcon, EyeIcon, FileTextIcon, ImageIcon, ShieldIcon } from "@/components/ui/icons";
 import { api } from "@/lib/client/api";
 import { cop, download, timeAgo } from "@/lib/format";
+import { proofAmountOf } from "@/lib/payments";
 import type { PaymentProof, Reservation } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
 import { paths } from "@/components/admin/routes";
@@ -33,16 +34,37 @@ const PROOF_STATUS: Record<PaymentProof["status"], { label: string; tone: Tone }
 function useProofReview() {
   const { ask } = useAdmin();
   const approve = (p: PaymentProof, r?: Reservation) => {
-    const canConfirm = r?.status === "pending_deposit" || r?.status === "expired";
+    // Se propone el valor que el huésped dijo haber pagado (o el abono); el equipo lo corrige si el comprobante dice otro.
+    const pending = (r?.status === "pending_deposit" || r?.status === "expired") && !r?.depositPaidAt;
+    const active = !!r && ["confirmed", "rescheduled", "checked_in"].includes(r.status) && !r.balancePaidAt;
+    const owed = r ? Math.max(r.quote.total - r.paid, 0) : 0;
+    const canPay = (pending || active) && owed > 0;
+    const said = proofAmountOf(p.note);
+    const amount = Math.min(said ?? (r ? Math.min(r.quote.deposit, owed) : 0), owed || Infinity);
     ask({
       title: "Aprobar comprobante",
       text: r ? `${r.code} · ${r.guest.fullName}` : p.reservationCode,
-      details: [...(r ? [{ k: "Abono esperado", v: cop(r.quote.deposit) }] : []), { k: "Archivo", v: p.fileName }],
+      details: [
+        ...(said ? [{ k: "El huésped indica", v: cop(said) }] : []),
+        ...(r ? [{ k: pending ? "Abono esperado" : "Falta por pagar", v: cop(pending ? r.quote.deposit : owed) }] : []),
+        { k: "Archivo", v: p.fileName },
+      ],
       okLabel: "Aprobar",
       done: "Comprobante aprobado",
-      option: canConfirm,
-      optionLabel: canConfirm ? "Confirmar la reserva y registrar el abono como recibido" : undefined,
-      run: (cf) => api.admin.reviewProof({ id: p.id, decision: "approve", note: "", confirmReservation: !!cf.option }),
+      option: canPay,
+      optionLabel: canPay ? (pending ? "Confirmar la reserva y registrar el pago como recibido" : "Registrar el pago como recibido") : undefined,
+      amount,
+      amountLabel: canPay ? "Valor recibido" : undefined,
+      amountHint: "Revisa que coincida con el comprobante.",
+      amountMax: r?.groupCode ? undefined : owed,
+      run: (cf) =>
+        api.admin.reviewProof({
+          id: p.id,
+          decision: "approve",
+          note: "",
+          confirmReservation: !!cf.option,
+          ...(cf.option && cf.amount ? { amount: cf.amount } : {}),
+        }),
     });
   };
   const reject = (p: PaymentProof) =>

@@ -17,6 +17,8 @@ export const PANEL_THEME_CSS = `
   --color-ink-muted:#6c6d75;
   --color-ink-subtle:#9a9ba3;
   --color-sidebar:transparent;
+  --color-booking:#d6e4f8;
+  --color-booking-ink:#0b2f66;
   --color-focus:#141416;
   --color-chart:#141416;
   --color-series-1:#141416;
@@ -58,6 +60,8 @@ export const PANEL_THEME_CSS = `
   --color-ink-muted:#a4a5ad;
   --color-ink-subtle:#76777f;
   --color-sidebar:transparent;
+  --color-booking:#22375a;
+  --color-booking-ink:#dbe6f8;
   --color-focus:#f2f2f4;
   --color-chart:#f2f2f4;
   --color-series-1:#f2f2f4;

@@ -520,8 +520,11 @@ const reservationOps = {
         ),
       };
       const r = reservationOf(d, proof.reservationCode);
-      return approve && p.confirmReservation && r && (r.status === "pending_deposit" || r.status === "expired") && !r.depositPaidAt
-        ? applyPayment(next, r.code, "deposit", null, { method: "transfer", note: "Comprobante de pago aprobado" }, op)
+      if (!approve || !p.confirmReservation || !r) return next;
+      const pending = (r.status === "pending_deposit" || r.status === "expired") && !r.depositPaidAt;
+      const active = ["confirmed", "rescheduled", "checked_in"].includes(r.status) && !r.balancePaidAt;
+      return pending || active
+        ? applyPayment(next, r.code, pending ? "deposit" : "balance", p.amount ?? null, { method: "transfer", note: "Comprobante de pago aprobado" }, op)
         : next;
     },
     result: (d, p) => d.proofs.find((x) => x.id === p.id) ?? null,

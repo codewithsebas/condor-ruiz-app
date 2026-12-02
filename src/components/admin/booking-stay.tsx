@@ -4,18 +4,18 @@
 // extranet y la noche se convierte en una reserva del panel (confirmada, sin abono y sin correos).
 import { useState } from "react";
 import { BookingIcon, CheckIcon, CloseIcon, HomeIcon, UsersIcon } from "@/components/ui/icons";
-import { Combobox } from "@/components/ui/combobox";
 import { CHANNEL_NAME, staysWithoutData } from "@/lib/booking";
 import { api, type ValidationError } from "@/lib/client/api";
 import { fmtDate, nightsBetween, plural } from "@/lib/format";
-import type { ChannelStay, DocType, Reservation } from "@/lib/types";
+import type { ChannelStay, Companion, DocType, Reservation } from "@/lib/types";
+import { CompanionFields } from "@/components/admin/companions";
 import { useBookingSync } from "@/components/admin/booking-calendars";
 import { useAdmin } from "@/components/admin/context";
 import { adminInput } from "@/components/admin/shared";
-import { Button, Callout, Card, EmptyState, Field, FieldError, IconButton, Modal, MoneyInput, Stepper } from "@/components/admin/ui";
+import { Button, Callout, Card, EmptyState, Field, FieldError, IconButton, Modal, MoneyInput, Segmented, Stepper } from "@/components/admin/ui";
 
 const DOCS: { value: DocType; label: string }[] = [
-  { value: "SD", label: "Sin documento" },
+  { value: "SD", label: "Sin doc." },
   { value: "CC", label: "CC" },
   { value: "CE", label: "CE" },
   { value: "Pasaporte", label: "Pasaporte" },
@@ -48,6 +48,7 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
     total: 0,
     ref: "",
     notes: "",
+    companions: [] as Companion[], // los demás huéspedes, como en Nueva reserva
   });
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -66,6 +67,7 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
         guest: { fullName: f.fullName, docType: f.docType, docNumber: f.docNumber, email: f.email, phone: f.phone, city: f.city },
         adults: f.adults,
         children: f.children,
+        ...(f.companions.length > 0 && { companions: f.companions }),
         total: f.total,
         ref: f.ref,
         notes: f.notes,
@@ -152,10 +154,11 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
               {text("phone", "Celular (WhatsApp)", { type: "tel", max: 24, placeholder: "300 123 4567", error: fields["guest.phone"] })}
               {text("city", "Ciudad (opcional)", { max: 60, error: fields["guest.city"] })}
               {text("email", "Correo (opcional)", { span: true, type: "email", max: 160, error: fields["guest.email"] })}
-              <Field label="Tipo de documento" error={fields["guest.docType"]}>
-                {(p) => <Combobox id={p.id} value={f.docType} onChange={(v) => set({ docType: v as DocType })} options={DOCS} />}
-              </Field>
-              <Field label="Número de documento" error={f.docType === "SD" ? undefined : fields["guest.docNumber"]}>
+              <fieldset className="col-span-2 flex min-w-0 flex-col gap-1.5">
+                <legend className="mb-1.5 text-[13px] font-semibold text-ink">Tipo de documento</legend>
+                <Segmented label="Tipo de documento" size="sm" value={f.docType} onChange={(v) => set({ docType: v })} options={DOCS} />
+              </fieldset>
+              <Field label="Número de documento" className="col-span-2" error={f.docType === "SD" ? undefined : fields["guest.docNumber"]}>
                 {(p) => (
                   <input
                     {...p}
@@ -169,6 +172,7 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
                   />
                 )}
               </Field>
+              <CompanionFields list={f.companions} onChange={(companions) => set({ companions })} people={f.adults + f.children} err={(k) => fields[k]} />
             </section>
             <section
               aria-labelledby="bs-stay"
@@ -198,7 +202,7 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
           {offline && <Callout tone="warning">Necesitas conexión para enlazar con Booking.</Callout>}
           {error && <FieldError>{error}</FieldError>}
         </div>
-        <div className="flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-canvas/70 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+        <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-[color-mix(in_srgb,var(--color-canvas)_70%,var(--color-paper))] px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
           <Button onClick={onClose}>Cancelar</Button>
           <Button type="submit" variant="primary" loading={busy} disabled={offline} icon={<CheckIcon size={14} />}>
             Guardar reserva

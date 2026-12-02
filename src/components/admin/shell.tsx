@@ -48,6 +48,7 @@ import {
   IconButton,
   Modal,
   ModalPresence,
+  MoneyInput,
   iconButtonClass,
   Toasts,
   type Crumb,
@@ -206,6 +207,9 @@ function ConfirmDialog({
   onOk: () => void;
 }) {
   const noteMissing = !!cf.noteRequired && !cf.note?.trim();
+  // Valor del pago: se pide solo con la casilla marcada.
+  const askAmount = !!cf.amountLabel && !!cf.option;
+  const badAmount = askAmount && (!cf.amount || cf.amount <= 0 || (!!cf.amountMax && cf.amount > cf.amountMax));
   return (
     <Modal
       role="alertdialog"
@@ -285,15 +289,32 @@ function ConfirmDialog({
             {cf.optionLabel}
           </label>
         )}
+        {askAmount && (
+          <Field
+            label={cf.amountLabel!}
+            hint={cf.amountHint}
+            error={badAmount && cf.amount ? "Revisa el valor: no puede superar lo que falta por pagar." : undefined}
+          >
+            {(p) => (
+              <MoneyInput
+                id="cf-amount"
+                describedBy={p["aria-describedby"]}
+                invalid={badAmount && !!cf.amount}
+                value={cf.amount ?? 0}
+                onChange={(v) => onChange({ amount: v })}
+              />
+            )}
+          </Field>
+        )}
         {cf.error && <FieldError>{cf.error}</FieldError>}
       </div>
-      <div className="flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-canvas/70 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+      <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-[color-mix(in_srgb,var(--color-canvas)_70%,var(--color-paper))] px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
         <Button onClick={onCancel}>Volver</Button>
         <Button
           id="cf-ok"
           variant={cf.danger ? "danger" : "primary"}
           loading={cf.busy}
-          disabled={noteMissing || (cf.reschedule && !(cf.ci && cf.co))}
+          disabled={noteMissing || badAmount || (cf.reschedule && !(cf.ci && cf.co))}
           onClick={onOk}
         >
           {cf.busy ? "Procesando…" : cf.okLabel}

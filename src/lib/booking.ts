@@ -701,6 +701,7 @@ export function validateStayCompletion(b: ChannelStayCompletion, type: Pick<Cabi
   const children = Number(b.children);
   if (!Number.isInteger(adults) || adults < 1 || !Number.isInteger(children) || children < 0) f.adults = "Número de huéspedes no válido.";
   else if (type && adults + children > type.maxPersonas) f.adults = `Máximo ${type.maxPersonas} personas en esta cabaña.`;
+  else Object.assign(f, validateCompanions(b.companions, adults + children));
   if (!Number.isInteger(b.total) || b.total <= 0 || b.total > 100_000_000) f.total = "Escribe el valor total que muestra Booking.";
   if ((b.ref ?? "").length > 60) f.ref = "El número de reserva es demasiado largo.";
   if ((b.notes ?? "").length > 500) f.notes = "El texto es demasiado largo.";

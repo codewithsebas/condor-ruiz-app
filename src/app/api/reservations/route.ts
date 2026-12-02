@@ -6,7 +6,7 @@ import { fail, json, readJson, route } from "@/lib/server/http";
 import { processOutbox } from "@/lib/server/mailer";
 import { holdGroup, holdReservation } from "@/lib/server/reservations";
 import { originOf, siteUrl } from "@/lib/server/site";
-import { verifyTurnstile } from "@/lib/server/turnstile";
+import { verifyCaptcha } from "@/lib/server/captcha";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { ReservationInput } from "@/lib/types";
 
@@ -19,7 +19,7 @@ export const POST = route(async (req: NextRequest) => {
   const b = await readJson<ReservationInput>(req);
   if (!b) return fail(400, "INVALID_BODY");
   if (b.website) return validation({ website: "Solicitud rechazada." });
-  if (!(await verifyTurnstile(b.captchaToken, req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null)))
+  if (!(await verifyCaptcha(b.captchaToken, req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null)))
     return validation({ captchaToken: "No pudimos verificar que no eres un robot. Inténtalo de nuevo." });
 
   const sb = createServiceClient();

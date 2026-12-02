@@ -22,6 +22,7 @@ import {
   LogoutIcon,
   MoonIcon,
   PencilIcon,
+  PlusIcon,
   RefreshIcon,
   UserIcon,
   UsersIcon,
@@ -42,7 +43,7 @@ import { PAYMENT_STATUS, depositPctOf, kindLabel, unpaidUntil } from "@/lib/paym
 import { fmtTime } from "@/lib/site";
 import type { ApiResult, Companion, DocType, EmailRecord, Guest, PayMethod, PaymentRecord, Reservation } from "@/lib/types";
 import { Combobox } from "@/components/ui/combobox";
-import { CompanionFields } from "@/components/admin/companions";
+import { CompanionFields, emptyCompanion } from "@/components/admin/companions";
 import { useAdmin } from "@/components/admin/context";
 import { BathroomWarning } from "@/components/admin/bathrooms";
 import { initialsOf } from "@/components/admin/calendar/shared";
@@ -181,7 +182,8 @@ function PayLinkButton({ code }: { code: string }) {
 
 function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean }) {
   const { data, cabinLabel, today, now } = useAdmin();
-  const [editing, setEditing] = useState(false);
+  // Editor de los huéspedes: "companion" lo abre con un acompañante nuevo listo para llenar.
+  const [editing, setEditing] = useState<false | "guest" | "companion">(false);
   const cabin = cabinLabel(r.cabinTypeId, r.unit);
   // Reserva con varias cabañas: pagos, comprobantes y correos son del grupo; los valores se suman.
   const group = groupOf(data.reservations, r);
@@ -215,9 +217,14 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
         ? { value: "Reactivar o liberar", hint: "La retención venció sin abono" }
         : r.status === "confirmed" || r.status === "rescheduled"
           ? days === 0
-            ? { value: "Check-in hoy", hint: r.estimatedArrival ? `Llegada estimada ${r.estimatedArrival}` : "Llega hoy" }
+            ? { value: "Check-in hoy", hint: r.estimatedArrival ? `Llega a las ${clock(r.estimatedArrival)}` : "Llega hoy" }
             : days > 0
-              ? { value: days === 1 ? "Llega mañana" : `Llega en ${days} días`, hint: earlyDue ? `Saldo por cobrar ${cop(earlyDue)}` : "Pagada por completo" }
+              ? {
+                  value: days === 1 ? "Llega mañana" : `Llega en ${days} días`,
+                  hint: [r.estimatedArrival && `A las ${clock(r.estimatedArrival)}`, earlyDue ? `saldo ${cop(earlyDue)}` : "pagada"]
+                    .filter(Boolean)
+                    .join(" · "),
+                }
               : { value: "Check-in pendiente", hint: `Debía llegar el ${fmtDate(r.checkIn)}` }
           : r.status === "checked_in"
             ? due
@@ -357,7 +364,7 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
             <EmailsCard r={gm} emails={emails} off={emailsOff} />
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <GuestCard r={r} client={client} onEdit={() => setEditing(true)} />
+            <GuestCard r={r} client={client} onEdit={() => setEditing("guest")} onAddCompanion={() => setEditing("companion")} />
             <Notes r={r} />
             {proofs.length > 0 && (
               <Panel
@@ -382,7 +389,9 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
         </div>
       </div>
 
-      <ModalPresence>{editing && <GuestEditor r={r} lead={gm} off={emailsOff} onClose={() => setEditing(false)} />}</ModalPresence>
+      <ModalPresence>
+        {editing && <GuestEditor r={r} lead={gm} off={emailsOff} addCompanion={editing === "companion"} onClose={() => setEditing(false)} />}
+      </ModalPresence>
       {dialog}
     </>
   );
@@ -450,6 +459,8 @@ function StayCard({ r, cabin }: { r: Reservation; cabin: string }) {
           text={arrived ? `Check-in registrado el ${fmtDate(dateOf(r.checkedInAt!))}` : `Check-in de ${clock(s.checkInStart)} a ${clock(s.checkInEnd)}`}
           time={arrived ? fmtClock(r.checkedInAt!) : clock(r.estimatedArrival || s.checkInStart)}
           timeLabel={arrived ? "Hora del check-in" : r.estimatedArrival ? "Llegada estimada" : "Inicio del check-in"}
+          // La hora a la que dijo que llega el huésped resalta: es lo que el equipo necesita para recibirlo.
+          accent={!arrived && !!r.estimatedArrival ? "Llega a las" : undefined}
         />
         <li
           aria-hidden="true"
@@ -486,7 +497,23 @@ function StayCard({ r, cabin }: { r: Reservation; cabin: string }) {
 }
 
 // Parada de la línea de tiempo: icono en un círculo, qué es y qué día, y la hora en una píldora.
-function Stop({ icon, label, day, text, time, timeLabel }: { icon: ReactNode; label: string; day: string; text: string; time: string; timeLabel: string }) {
+function Stop({
+  icon,
+  label,
+  day,
+  text,
+  time,
+  timeLabel,
+  accent,
+}: {
+  icon: ReactNode;
+  label: string;
+  day: string;
+  text: string;
+  time: string;
+  timeLabel: string;
+  accent?: string;
+}) {
   return (
     <li className="flex items-center gap-3 rounded-[16px] bg-panel p-3 pr-3.5">
       <span aria-hidden="true" className="grid size-9 flex-none place-items-center rounded-full bg-paper text-ink ring-1 ring-line">
@@ -497,10 +524,23 @@ function Stop({ icon, label, day, text, time, timeLabel }: { icon: ReactNode; la
         <span className="block text-[15.5px] leading-tight font-semibold tracking-[-0.01em] text-ink">{day}</span>
         <span className="mt-0.5 block text-[12px] text-ink-subtle">{text}</span>
       </span>
-      <span className="flex-none rounded-full bg-paper px-3 py-1 text-[12.5px] font-semibold whitespace-nowrap text-ink tabular-nums ring-1 ring-line">
-        <span className="sr-only">{`${timeLabel}: `}</span>
-        {time}
-      </span>
+      {accent ? (
+        <span className="flex flex-none flex-col items-end rounded-[14px] bg-blue-deep px-3.5 py-2 text-ink">
+          <span className="flex items-center gap-1 text-[11.5px] font-semibold">
+            <ClockIcon size={12} />
+            {accent}
+          </span>
+          <span className="text-[19px] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">
+            <span className="sr-only">{`${timeLabel}: `}</span>
+            {time}
+          </span>
+        </span>
+      ) : (
+        <span className="flex-none rounded-full bg-paper px-3 py-1 text-[12.5px] font-semibold whitespace-nowrap text-ink tabular-nums ring-1 ring-line">
+          <span className="sr-only">{`${timeLabel}: `}</span>
+          {time}
+        </span>
+      )}
     </li>
   );
 }
@@ -526,9 +566,12 @@ const docLabel = (g: Guest) => (g.docType === "SD" ? "Sin documento" : `${g.docT
 
 // El huésped y su historial como cliente, en el bloque turquesa del diseño (el detalle de la visita): nombre grande,
 // etiquetas y los datos de contacto a la vista. El nombre abre la ficha del cliente.
-function GuestCard({ r, client, onEdit }: { r: Reservation; client?: ClientSummary; onEdit: () => void }) {
+function GuestCard({ r, client, onEdit, onAddCompanion }: { r: Reservation; client?: ClientSummary; onEdit: () => void; onAddCompanion: () => void }) {
   const { data } = useAdmin();
   const g = r.guest;
+  // Acompañantes que caben: las personas de la reserva (o del grupo) menos el titular.
+  const cap = Math.max(0, groupOf(data.reservations, r).reduce((sum, x) => sum + x.adults + x.children, 0) - 1);
+  const companions = r.companions ?? [];
   const trust = client?.profile && client.profile.trust !== "sin_evaluar" ? TRUST[client.profile.trust] : null;
   const tags: { label: string; alert?: boolean }[] = [
     ...(client
@@ -653,11 +696,11 @@ function GuestCard({ r, client, onEdit }: { r: Reservation; client?: ClientSumma
       />
 
       {/* Los demás huéspedes: nombre y documento siempre; el contacto, si lo dieron. */}
-      {(r.companions?.length ?? 0) > 0 && (
+      {(companions.length > 0 || cap > 0) && (
         <div className="flex flex-col gap-2">
-          <h3 className="text-[12px] font-medium text-ink-muted">{`Acompañantes · ${r.companions!.length}`}</h3>
+          <h3 className="text-[12px] font-medium text-ink-muted">{`Acompañantes · ${companions.length} de ${cap}`}</h3>
           <ul className="flex flex-col gap-1.5">
-            {r.companions!.map((c, i) => (
+            {companions.map((c, i) => (
               <li key={i} className="flex items-center gap-3 rounded-[14px] bg-panel px-3 py-2">
                 <span
                   aria-hidden="true"
@@ -674,6 +717,16 @@ function GuestCard({ r, client, onEdit }: { r: Reservation; client?: ClientSumma
               </li>
             ))}
           </ul>
+          {companions.length < cap && (
+            <button
+              type="button"
+              onClick={onAddCompanion}
+              className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] border border-dashed border-line-strong px-3 py-2 text-[13.5px] font-semibold text-ink transition-colors hover:bg-panel"
+            >
+              <PlusIcon size={14} />
+              {companions.length ? "Agregar otro acompañante" : "Agregar acompañante"}
+            </button>
+          )}
         </div>
       )}
 
@@ -685,12 +738,27 @@ function GuestCard({ r, client, onEdit }: { r: Reservation; client?: ClientSumma
 // Corregir los datos del huésped (nombre, documento, contacto). Cambiar el documento cambia el cliente al que pertenece.
 // Si cambia el correo, los que aún no salen pasan a la dirección nueva (servidor) y se ofrece reenviar el de su estado.
 // `lead`: la reserva con los pagos del grupo; `off`: los correos apagados en Correos.
-function GuestEditor({ r, lead, off, onClose }: { r: Reservation; lead: Reservation; off: ReadonlySet<EmailTemplateKind>; onClose: () => void }) {
+function GuestEditor({
+  r,
+  lead,
+  off,
+  addCompanion = false,
+  onClose,
+}: {
+  r: Reservation;
+  lead: Reservation;
+  off: ReadonlySet<EmailTemplateKind>;
+  addCompanion?: boolean;
+  onClose: () => void;
+}) {
   const { data, reload, toast, onAuthError, ask } = useAdmin();
   const [g, setG] = useState<Guest>({ ...r.guest, docNumber: r.guest.docType === "SD" ? "" : r.guest.docNumber });
-  const [companions, setCompanions] = useState<Companion[]>(r.companions ?? []);
   // Personas de la reserva (o de todas las cabañas del grupo): el titular y hasta ese total menos uno acompañantes.
   const people = groupOf(data.reservations, r).reduce((sum, x) => sum + x.adults + x.children, 0);
+  const [companions, setCompanions] = useState<Companion[]>(() => {
+    const list = r.companions ?? [];
+    return addCompanion && list.length < people - 1 ? [...list, emptyCompanion()] : list;
+  });
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Record<string, string>>({});
@@ -731,7 +799,13 @@ function GuestEditor({ r, lead, off, onClose }: { r: Reservation; lead: Reservat
   }
 
   return (
-    <Modal onClose={onClose} labelledBy="ge-title" initialFocus="input" className="m-auto w-[calc(100%-32px)] max-w-[560px] rounded-[26px] p-0">
+    <Modal
+      onClose={onClose}
+      labelledBy="ge-title"
+      // Al agregar un acompañante, el cursor va directo a su nombre.
+      initialFocus={addCompanion ? "fieldset:last-of-type input" : "input"}
+      className="m-auto w-[calc(100%-32px)] max-w-[560px] rounded-[26px] p-0"
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -826,7 +900,7 @@ function GuestEditor({ r, lead, off, onClose }: { r: Reservation; lead: Reservat
           </div>
           {error && <FieldError>{error}</FieldError>}
         </div>
-        <div className="flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-canvas/70 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+        <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-[color-mix(in_srgb,var(--color-canvas)_70%,var(--color-paper))] px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
           <Button onClick={onClose}>Cancelar</Button>
           <Button type="submit" variant="primary" loading={busy} icon={<CheckIcon size={14} />}>
             Guardar datos
@@ -1216,7 +1290,7 @@ function PaymentDialog({ r, title, group = false, onClose }: { r: Reservation; t
           )}
           {error && <FieldError>{error}</FieldError>}
         </div>
-        <div className="flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-canvas/70 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+        <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-[color-mix(in_srgb,var(--color-canvas)_70%,var(--color-paper))] px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
           <Button onClick={onClose}>Cancelar</Button>
           <Button type="submit" variant="primary" loading={busy} icon={<CheckIcon size={14} />}>
             {amount > 0 && !amountError ? `Registrar ${cop(amount)}` : "Registrar pago"}

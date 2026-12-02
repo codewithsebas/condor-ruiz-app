@@ -20,6 +20,7 @@ import {
   type Unit,
   barStyle,
   blockHref,
+  BOOKING_STYLE,
   blockStyle,
   blocks,
   kfmt,
@@ -407,10 +408,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onStay, onOpe
                       >
                         {/* Nombre y apellidos; si no caben, con puntos suspensivos. El nombre completo está en el tooltip. */}
                         {isFromBooking(r) && (
-                          <span
-                            className="mr-1.5 -ml-1 grid size-[20px] flex-none place-items-center rounded-full text-white"
-                            style={{ background: "var(--color-sidebar)" }}
-                          >
+                          <span className="mr-1.5 -ml-1 grid size-[20px] flex-none place-items-center rounded-full" style={BOOKING_STYLE}>
                             <BookingIcon size={12} />
                           </span>
                         )}

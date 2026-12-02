@@ -40,8 +40,11 @@ export const env = {
   get vapidSubject() {
     return read("VAPID_SUBJECT");
   },
-  get turnstileSecretKey() {
-    return read("TURNSTILE_SECRET_KEY");
+  get hcaptchaSecretKey() {
+    return read("HCAPTCHA_SECRET_KEY");
+  },
+  get hcaptchaSiteKey() {
+    return read("NEXT_PUBLIC_HCAPTCHA_SITE_KEY");
   },
   // Buzón donde llegan los correos de Ayenda con las reservas de Booking (IMAP; en Gmail, una contraseña de aplicación).
   get bookingImapHost() {

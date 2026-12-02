@@ -39,12 +39,25 @@ export const POST = syncRoute(async (req: NextRequest) => {
   if (base !== null && proof.version !== base) return fail(409, "VERSION_CONFLICT");
 
   const approve = b.decision === "approve";
+  const amount = b.amount == null ? null : Number(b.amount);
+  if (amount !== null && (!Number.isInteger(amount) || amount <= 0 || amount > 100_000_000))
+    return fail(422, "VALIDATION_ERROR", { fields: { amount: "Valor no válido." } });
   if (approve && b.confirmReservation) {
-    const { data: r } = await sb.from("reservations").select("status, deposit_paid_at").eq("code", proof.reservation_code).single().throwOnError();
-    if ((r.status === "pending_deposit" || r.status === "expired") && !r.deposit_paid_at) {
+    // Registra el valor recibido (el que indicó el huésped y revisó el equipo; sin valor, el abono o el saldo) y, si la
+    // reserva esperaba el abono, la confirma.
+    const { data: r } = await sb
+      .from("reservations")
+      .select("status, deposit_paid_at, balance_paid_at")
+      .eq("code", proof.reservation_code)
+      .single()
+      .throwOnError();
+    const pending = (r.status === "pending_deposit" || r.status === "expired") && !r.deposit_paid_at;
+    const active = ["confirmed", "rescheduled", "checked_in"].includes(r.status) && !r.balance_paid_at;
+    if (pending || active) {
       const { error: payErr } = await sb.rpc("register_manual_payment", {
         p_code: proof.reservation_code,
-        p_kind: "deposit",
+        p_kind: pending ? "deposit" : "balance",
+        ...(amount !== null && { p_amount: amount }),
         p_note: "Comprobante de pago aprobado",
         p_method: "transfer",
         ...(opIdOf(req) && { p_op_id: opIdOf(req)! }),

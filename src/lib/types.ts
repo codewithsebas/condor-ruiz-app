@@ -178,6 +178,9 @@ export type EmailRecord = {
 
 export type ProofStatus = "pending" | "approved" | "rejected";
 
+// Lo que ve el huésped de cada comprobante que envió.
+export type PublicProof = { status: ProofStatus; createdAt: string; reviewNote: string };
+
 export type PaymentProof = {
   version?: number;
   id: string;
@@ -251,6 +254,8 @@ export type PublicReservation = Pick<
   payments?: PublicPayment[];
   liveKey?: string;
   serverNow?: string;
+  // Comprobantes que envió el huésped (sin el archivo): para que vea si están en revisión, aprobados o rechazados.
+  proofs?: PublicProof[];
   // Reserva con varias cabañas: el huésped ve el grupo con el código principal; quote, paid y personas son del grupo.
   cabins?: { cabinTypeId: CabinTypeId; adults: number; children: number; total: number }[];
 };
@@ -423,6 +428,7 @@ export type ChannelStayCompletion = {
   guest: Guest;
   adults: number;
   children: number;
+  companions?: Companion[]; // los demás huéspedes (hasta el total de personas menos el titular)
   total: number;
   ref?: string; // número de reserva en Booking
   notes?: string;
@@ -567,7 +573,11 @@ export type OnlinePayStatus = {
   detail: string;
 };
 
-export type ProofReview = { id: string; decision: "approve" | "reject"; note: string; confirmReservation: boolean };
+// Cómo demuestra el huésped que la reserva es suya: con su correo («Mi reserva») o con la firma `k` del enlace de pago.
+export type GuestAccess = { code: string; email?: string; k?: string };
+
+// confirmReservation: al aprobar, registrar el pago (`amount`, o el abono si no viene) y confirmar la reserva si estaba pendiente.
+export type ProofReview = { id: string; decision: "approve" | "reject"; note: string; confirmReservation: boolean; amount?: number };
 
 // `queued`: la respuesta la construyó el navegador; el cambio está guardado en este dispositivo, aún sin confirmar (lib/offline).
 export type ApiResult<T> = { status: number; data: T | null; queued?: boolean };

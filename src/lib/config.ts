@@ -37,7 +37,7 @@ export const config = {
 
   // Backend: las rutas /api de este mismo Next.js (Supabase). NEXT_PUBLIC_USE_MOCK_API=1 usa el adaptador simulado.
   apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL || "/api",
-  turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "{TURNSTILE_SITE_KEY}",
+  hcaptchaSiteKey: process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY ?? "",
   correoReservas: "{CORREO_RESERVAS}",
   // Solo para el modo simulado: con Supabase, tarifas, capacidad y número de cabañas viven en la tabla cabin_types.
   unidades: { estandar: 2, premium: 1 } as Record<CabinTypeId, number>,

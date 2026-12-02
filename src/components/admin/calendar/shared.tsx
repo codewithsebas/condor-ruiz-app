@@ -55,10 +55,12 @@ export const fridayOf = (d: string) => {
 };
 export const BLOCK_BG =
   "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-status-block) 32%, var(--color-panel)) 0 5px, color-mix(in srgb, var(--color-status-block) 14%, var(--color-panel)) 5px 10px)";
-// Noches ocupadas en Booking.com: el azul del menú lateral, con texto blanco.
+// Noches ocupadas en Booking.com: azul suave (panel-theme.ts) con texto azul oscuro.
+export const BOOKING_BG = "var(--color-booking, #d6e4f8)";
+export const BOOKING_INK = "var(--color-booking-ink, #0b2f66)";
 export const BOOKING_STYLE: CSSProperties = {
-  background: "var(--color-sidebar)",
-  color: "#fff",
+  background: BOOKING_BG,
+  color: BOOKING_INK,
 };
 export const blockStyle = (b?: Block): CSSProperties => (b && isChannelBlock(b) ? BOOKING_STYLE : { background: BLOCK_BG });
 export const blockHref = (b: Block) => (isChannelBlock(b) ? paths.booking : paths.bloqueos({ editar: b.id }));
@@ -203,10 +205,7 @@ export function ReservationTip({ r, cabin }: { r: Reservation; cabin: string }) 
       {r.status === "pending_deposit" && <span className="text-yellow">Sin confirmar · no aparta las fechas hasta el abono</span>}
       <span className="text-paper/70">{createdShort(r, now)}</span>
       {isFromBooking(r) && (
-        <span
-          className="flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold text-white"
-          style={{ background: "var(--color-sidebar)" }}
-        >
+        <span className="flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold" style={BOOKING_STYLE}>
           <BookingIcon size={12} className="flex-none" />
           Reserva creada desde Booking
         </span>
@@ -255,7 +254,7 @@ const LEGEND: { label: string; style: CSSProperties; bare?: boolean }[] = [
   { label: "En estadía", style: barStyle({ status: "checked_in" }) },
   { label: "Finalizada", style: barStyle({ status: "completed" }) },
   { label: "Bloqueo", style: { background: BLOCK_BG }, bare: true },
-  { label: CHANNEL_NAME, style: { background: "var(--color-sidebar)" }, bare: true },
+  { label: CHANNEL_NAME, style: { background: BOOKING_BG }, bare: true },
 ];
 
 export function CalendarLegend() {

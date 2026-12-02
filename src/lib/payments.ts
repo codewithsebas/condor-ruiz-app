@@ -121,3 +121,13 @@ const METHOD: Record<string, string> = { MANUAL: "Registrado por el equipo", cas
 export const methodLabel = (m: string) => METHOD[m] ?? m;
 
 export const kindLabel = (k: PaymentKind) => (k === "deposit" ? "Abono" : k === "full" ? "Pago total" : "Saldo");
+
+// Nota del comprobante que sube el huésped con el valor que dice haber pagado. El servidor la escribe y el panel la lee
+// para proponer ese valor al aprobar.
+export const proofNote = (amount: number, kind: string) =>
+  `El huésped indica que pagó $${new Intl.NumberFormat("es-CO").format(amount)}${kind ? ` (${kind})` : ""}.`;
+export function proofAmountOf(note: string): number | null {
+  const m = /indica que pagó \$\s?([\d.]+)/.exec(note);
+  const n = m ? Number(m[1].replace(/\D/g, "")) : 0;
+  return n > 0 ? n : null;
+}

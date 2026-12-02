@@ -3,7 +3,7 @@
 import { personRatesText, personSteps, withAddons } from "@/lib/booking";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, resetIdem, type ValidationError } from "@/lib/client/api";
 import { touches, useAvailabilitySync, type AvailabilityChanges } from "@/lib/client/availability-sync";
 import { config, isMockApi, type CabinTypeId } from "@/lib/config";
@@ -32,6 +32,7 @@ import {
   validate,
 } from "@/components/booking/wizard/form";
 import { Counter, Field } from "@/components/booking/wizard/fields";
+import { clearDraft, readDraft, saveDraft } from "@/components/booking/wizard/draft";
 import { GroupBuilder, groupProblem, rowQuote, suggestRows, sumQuotes, type GroupRow } from "@/components/booking/wizard/group";
 
 // Personas en una búsqueda: más de las que caben en una cabaña se reparten en varias.
@@ -47,20 +48,47 @@ async function unavailableDays(view: string, cabinIds: string[]) {
   return days;
 }
 
-// Turnstile real solo con backend y clave configurada; si no, casilla simulada.
-const captchaReal = !isMockApi && !!config.turnstileSiteKey && !config.turnstileSiteKey.includes("{");
+// hCaptcha real solo con backend y clave configurada; si no, casilla simulada.
+const captchaReal = !isMockApi && !!config.hcaptchaSiteKey;
 
 declare global {
   interface Window {
-    turnstile?: { render: (el: HTMLElement, opts: Record<string, unknown>) => void };
+    hcaptcha?: { render: (el: HTMLElement, opts: Record<string, unknown>) => string; reset: (id?: string) => void };
   }
 }
+
+// Carga el script de hCaptcha una sola vez.
+let hcaptchaScript: Promise<void> | null = null;
+const loadHcaptcha = () =>
+  (hcaptchaScript ??= new Promise<void>((resolve, reject) => {
+    if (window.hcaptcha) return resolve();
+    const s = document.createElement("script");
+    s.src = "https://js.hcaptcha.com/1/api.js?render=explicit&hl=es&recaptchacompat=off";
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => {
+      hcaptchaScript = null;
+      reject();
+    };
+    document.head.appendChild(s);
+  }));
 
 const stepTitle = "display text-[clamp(1.4rem,3vw,1.8rem)] leading-tight";
 const backBtn = "btn btn-outline-dark min-h-[52px] px-[22px] font-bold";
 const nextBtn = "btn btn-card min-h-14 px-[30px] disabled:opacity-50";
 
+// El borrador vive en sessionStorage: el formulario se arma solo en el navegador para leerlo desde el primer render.
+const noop = () => () => {};
 export function ReservationWizard() {
+  const client = useSyncExternalStore(
+    noop,
+    () => true,
+    () => false,
+  );
+  return client ? <Wizard /> : <div className="min-h-[70vh]" />;
+}
+
+function Wizard() {
   const router = useRouter();
   const { c, cabins, cabinName, decorations } = useSite();
   // Decoraciones con costo que se pueden elegir (catálogo del panel).
@@ -69,7 +97,7 @@ export function ReservationWizard() {
   const arrivals = arrivalOptions(c.checkInStart, c.checkInEnd);
   const params = useSearchParams();
   const tsRef = useRef<HTMLDivElement>(null);
-  const tsDone = useRef(false);
+  const tsId = useRef<string | null>(null);
   const prevStep = useRef(1);
   // Números de secuencia: una respuesta vieja que llega tarde no pisa a una más nueva.
   const calSeq = useRef(0);
@@ -77,31 +105,52 @@ export function ReservationWizard() {
   // «Ver cabañas disponibles» mientras la consulta sigue en curso: se avanza apenas responda.
   const goNext = useRef(false);
 
-  // Estado inicial desde la URL (la portada envía fechas, huéspedes y cabaña).
+  // Estado inicial desde la URL (la portada envía fechas, huéspedes y cabaña). Si la página se recargó, desde el borrador.
   const [init] = useState(() => {
     const t = todayISO();
-    let ci = params.get("checkIn");
-    let co = params.get("checkOut");
+    const search = params.toString();
+    const draft = readDraft();
+    // Mismo enlace con que se abrió el borrador = recarga: se retoma donde iba. Otra búsqueda: solo se conservan sus datos.
+    const resume = !!draft && draft.search === search;
+    let ci = resume ? draft.ci : params.get("checkIn");
+    let co = resume ? draft.co : params.get("checkOut");
     if (!(isISO(ci) && ci >= t)) ci = null;
     if (!(ci && isISO(co) && co > ci)) co = null;
-    const type = params.get("type");
+    const rawType = resume ? draft.type : params.get("type");
+    const type = rawType && cabins.some((x) => x.id === rawType) ? (rawType as CabinTypeId) : null;
+    const rows = resume && ci && co && draft.rows?.every((r) => cabins.some((x) => x.id === r.type)) ? draft.rows : null;
+    const paso = resume ? (draft.step >= 3 ? "datos" : draft.step === 2 ? "cabana" : null) : params.get("paso");
+    const pet = params.get("pet") === "1";
+    const deco = params.get("deco") === "1";
+    const f: Form = draft ? { ...draft.f } : { ...EMPTY_FORM };
+    if (!draft) {
+      f.hasPet = pet ? "si" : "no";
+      f.decoRequested = deco;
+    } else if (!resume) {
+      if (pet) f.hasPet = "si";
+      if (deco) f.decoRequested = true;
+    }
     return {
+      search,
       ci,
       co,
-      adults: Math.min(MAX_SEARCH_GUESTS, Math.max(1, parseInt(params.get("adults") ?? "") || 2)),
-      children: Math.max(0, parseInt(params.get("children") ?? "") || 0),
-      type: type && cabins.some((x) => x.id === type) ? (type as CabinTypeId) : null,
+      adults: resume
+        ? Math.min(MAX_SEARCH_GUESTS, Math.max(1, draft.adults))
+        : Math.min(MAX_SEARCH_GUESTS, Math.max(1, parseInt(params.get("adults") ?? "") || 2)),
+      children: resume ? Math.max(0, draft.children) : Math.max(0, parseInt(params.get("children") ?? "") || 0),
+      type,
+      rows,
+      f,
       view: monthStart(ci || t),
       pick: (ci && !co ? "out" : "in") as "in" | "out",
-      pet: params.get("pet") === "1",
-      deco: params.get("deco") === "1",
-      paso: params.get("paso"), // desde la portada: "cabana" (comparar cabañas) o "datos" (seguir con la cabaña elegida)
+      paso, // desde la portada: "cabana" (comparar cabañas) o "datos" (seguir con la cabaña elegida)
     };
   });
 
   // Con fechas válidas se empieza en «Cabaña»; con paso=datos se pasa a «Tus datos» si la cabaña elegida tiene cupo.
-  const [step, setStep] = useState(() => (init.ci && init.co && (init.paso === "cabana" || (init.paso === "datos" && init.type)) ? 2 : 1));
-  const jumpToData = useRef(init.paso === "datos" && !!(init.ci && init.co && init.type));
+  // Un grupo repartido en varias cabañas que se recarga vuelve a «Cabaña» para confirmar el reparto.
+  const [step, setStep] = useState(() => (init.ci && init.co && (init.paso === "cabana" || (init.paso === "datos" && (init.type || init.rows))) ? 2 : 1));
+  const jumpToData = useRef(init.paso === "datos" && !init.rows && !!(init.ci && init.co && init.type));
   const [types, setTypes] = useState<CabinType[]>([]);
   const [ci, setCi] = useState(init.ci);
   const [co, setCo] = useState(init.co);
@@ -117,8 +166,8 @@ export function ReservationWizard() {
   const [availError, setAvailError] = useState(false);
   const [type, setType] = useState<CabinTypeId | null>(init.type);
   // Varias cabañas: cada una con sus personas. null = una sola cabaña (`type`).
-  const [rowsState, setRows] = useState<GroupRow[] | null>(null);
-  const [f, setF] = useState<Form>({ ...EMPTY_FORM, hasPet: init.pet ? "si" : "no", decoRequested: init.deco });
+  const [rowsState, setRows] = useState<GroupRow[] | null>(init.rows);
+  const [f, setF] = useState<Form>(init.f);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [showErrSummary, setShowErrSummary] = useState(false);
   const [errFromServer, setErrFromServer] = useState(false);
@@ -271,27 +320,44 @@ export function ReservationWizard() {
     return () => clearTimeout(t);
   }, [step]);
 
+  // Cada cambio se guarda en el borrador de la pestaña (se borra al enviar la reserva).
   useEffect(() => {
-    if (step !== 4 || !captchaReal || tsDone.current || !tsRef.current) return;
-    tsDone.current = true;
+    saveDraft({ search: init.search, step, ci, co, adults, children, type, rows: rowsState, f });
+  }, [init.search, step, ci, co, adults, children, type, rowsState, f]);
+
+  // hCaptcha: el paso 4 se vuelve a montar cada vez que se entra, así que el widget se dibuja de nuevo (y pide verificar otra vez).
+  useEffect(() => {
+    if (step !== 4 || !captchaReal) return;
     const el = tsRef.current;
-    const render = () =>
-      window.turnstile!.render(el, {
-        sitekey: config.turnstileSiteKey,
-        language: "es",
-        callback: (t: string) => {
-          setCaptcha(t);
-          setCaptchaError(false);
-        },
-        "expired-callback": () => setCaptcha(""),
-      });
-    if (window.turnstile) return render();
-    const s = document.createElement("script");
-    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    s.async = true;
-    s.onload = render;
-    document.head.appendChild(s);
+    if (!el) return;
+    let cancelled = false;
+    setCaptcha("");
+    loadHcaptcha()
+      .then(() => {
+        if (cancelled || !el.isConnected) return;
+        tsId.current = window.hcaptcha!.render(el, {
+          sitekey: config.hcaptchaSiteKey,
+          theme: "light",
+          callback: (t: string) => {
+            setCaptcha(t);
+            setCaptchaError(false);
+          },
+          "expired-callback": () => setCaptcha(""),
+          "error-callback": () => setCaptcha(""),
+        });
+      })
+      .catch(() => !cancelled && setCaptchaError(true));
+    return () => {
+      cancelled = true;
+      tsId.current = null;
+    };
   }, [step]);
+  // Un token de hCaptcha sirve una sola vez: si el envío falla, se pide verificar de nuevo.
+  const resetCaptcha = () => {
+    if (!captchaReal) return;
+    setCaptcha("");
+    if (tsId.current !== null) window.hcaptcha?.reset(tsId.current);
+  };
 
   const nights = ci && co ? nightsBetween(ci, co) : 0;
   const option = avail && type ? avail.options.find((o) => o.cabinTypeId === type) : undefined;
@@ -430,10 +496,12 @@ export function ReservationWizard() {
         const held = r.data as PublicReservation;
         saveLastReservation({ res: held, email: b.guest.email, name: b.guest.fullName, adults: b.adults, children: b.children });
         resetIdem();
+        clearDraft();
         router.push("/mi-reserva?code=" + encodeURIComponent(held.code));
         return;
       }
       setSubmitting(false);
+      resetCaptcha();
       if (r.status === 409) {
         setModal409(true);
         setTimeout(() => document.getElementById("m409-btn")?.focus(), 40);
@@ -453,6 +521,7 @@ export function ReservationWizard() {
       setSubmitError(r.status === 429 ? "429" : "server");
     } catch {
       setSubmitting(false);
+      resetCaptcha();
       setSubmitError("network");
     }
   }
@@ -1304,10 +1373,10 @@ export function ReservationWizard() {
                       checked={!!captcha}
                       invalid={captchaError}
                       onChange={(v) => {
-                        setCaptcha(v ? "mock-turnstile-token" : "");
+                        setCaptcha(v ? "mock-captcha-token" : "");
                         setCaptchaError(false);
                       }}
-                      note="Turnstile simulado"
+                      note="Simulada (sin claves de hCaptcha)"
                     >
                       Verificación antispam
                     </CheckOption>

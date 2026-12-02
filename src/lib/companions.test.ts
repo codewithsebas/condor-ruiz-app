@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanCompanions, validateCompanions } from "@/lib/booking";
+import { cleanCompanions, validateCompanions, validateStayCompletion } from "@/lib/booking";
 import type { Companion } from "@/lib/types";
 
 const c = (p: Partial<Companion> = {}): Companion => ({ fullName: "Ana Pérez", docType: "TI", docNumber: "1012345678", phone: "", email: "", city: "", ...p });
@@ -40,5 +40,22 @@ describe("cleanCompanions", () => {
       { fullName: "Ana", docType: "Pasaporte", docNumber: "AB123", phone: "+573001234567", email: "a@x.co", city: "" },
     ]);
     expect(cleanCompanions(undefined)).toEqual([]);
+  });
+});
+
+describe("validateStayCompletion con acompañantes", () => {
+  const base = {
+    stayId: "x",
+    guest: { fullName: "Juan Gómez", docType: "SD" as const, docNumber: "", email: "", phone: "3001234567", city: "" },
+    adults: 2,
+    children: 1,
+    total: 300000,
+  };
+  it("acepta hasta las personas de la reserva menos el titular", () => {
+    expect(validateStayCompletion({ ...base, companions: [c(), c()] }, { maxPersonas: 4 })).toEqual({});
+  });
+  it("rechaza más acompañantes de los que caben y datos incompletos", () => {
+    expect(validateStayCompletion({ ...base, companions: [c(), c(), c()] }, { maxPersonas: 4 })).toHaveProperty("companions");
+    expect(validateStayCompletion({ ...base, companions: [c({ docNumber: "" })] }, { maxPersonas: 4 })).toHaveProperty(["companions.0.docNumber"]);
   });
 });

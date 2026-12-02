@@ -28,6 +28,7 @@ import type {
   PaymentStatus,
   ProofStatus,
   PublicPayment,
+  PublicProof,
   PublicReservation,
   Quote,
   RateSeason,
@@ -251,6 +252,18 @@ async function loadPublicPayments(sb: Db, codes: string[]) {
   return data.map(toPublicPayment);
 }
 
+// Comprobantes del huésped: solo estado, fecha y motivo del rechazo (nunca la ruta del archivo).
+async function loadPublicProofs(sb: Db, codes: string[]): Promise<PublicProof[]> {
+  const { data, error } = await sb
+    .from("payment_proofs")
+    .select("status, created_at, review_note")
+    .in("reservation_code", codes)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  if (error) return [];
+  return data.map((p) => ({ status: p.status as PublicProof["status"], createdAt: p.created_at, reviewNote: p.status === "rejected" ? p.review_note : "" }));
+}
+
 // Cabañas de un grupo, la principal primero. Las canceladas se omiten salvo que lo esté todo el grupo.
 export async function loadGroupRows(sb: Db, groupCode: string): Promise<ReservationRow[]> {
   const { data } = await sb.from("reservations").select("*").eq("group_code", groupCode).order("code").throwOnError();
@@ -310,6 +323,10 @@ export async function publicView(sb: Db, row: ReservationRow): Promise<PublicRes
       ),
     ),
     guestFirstName: r.guest_full_name.split(" ")[0],
+    proofs: await loadPublicProofs(
+      sb,
+      rows.map((m) => m.code),
+    ),
     liveKey: r.live_key,
     serverNow: new Date().toISOString(),
   };

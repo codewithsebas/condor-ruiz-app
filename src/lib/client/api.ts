@@ -5,6 +5,7 @@ import type { CabinTypeId } from "@/lib/config";
 import { cachedFile, cachedGet, mutate, onlineOnly } from "@/lib/offline/runtime";
 import type {
   ActivityPage,
+  GuestAccess,
   AdminAction,
   OnlinePayInfo,
   OnlinePayStatus,
@@ -79,7 +80,14 @@ export const api = {
     request<{ unavailableDates: string[] }>("GET", "/availability/calendar", { query: q }),
   createReservation: (body: ReservationInput) =>
     request<PublicReservation | ValidationError>("POST", "/reservations", { body, headers: { "Idempotency-Key": idemKey() } }),
-  lookup: (q: { code: string; email: string }) => request<PublicReservation>("GET", "/reservations/lookup", { query: q }),
+  lookup: (q: GuestAccess) => request<PublicReservation>("GET", "/reservations/lookup", { query: q }),
+  // Comprobante de pago desde «Mi reserva» (imagen ya recomprimida en el navegador; el servidor la vuelve a validar).
+  uploadProof: (q: GuestAccess, file: Blob, pay: { amount: number; kind: string }) =>
+    upload<PublicReservation | ApiError>(
+      "/reservations/proof",
+      formOf({ code: q.code, email: q.email ?? "", k: q.k ?? "", amount: String(pay.amount), kind: pay.kind, file }, "comprobante.jpg"),
+      { timeoutMs: 60000 },
+    ),
   // Pagos en línea (Wompi): con el correo de la reserva (Mi reserva) o con la firma del enlace de pago (k).
   payments: {
     info: (q: { code: string; email?: string; k?: string }) => request<OnlinePayInfo>("GET", "/payments", { query: q }),

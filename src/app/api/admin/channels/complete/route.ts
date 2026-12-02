@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { newReservationCode, normalizePhone, validateStayCompletion } from "@/lib/booking";
+import { cleanCompanions, newReservationCode, normalizePhone, validateStayCompletion } from "@/lib/booking";
 import { nightsBetween } from "@/lib/format";
 import { loadCabinTypes, loadDepositPct, toReservation } from "@/lib/server/db";
 import { businessError, fail, json, readJson, requireStaff, route } from "@/lib/server/http";
@@ -58,6 +58,9 @@ export const POST = route(async (req: NextRequest) => {
       p_quote: flatQuote(b.total, nightsBetween(stay.check_in, stay.check_out), depositPct),
     });
     if (!rpcError) {
+      // Los demás huéspedes no pasan por la función de la base: se guardan en la reserva recién creada.
+      const companions = cleanCompanions(b.companions);
+      if (companions.length) await sb.from("reservations").update({ companions }).eq("code", code).throwOnError();
       const { data: row } = await sb.from("reservations").select("*, reservation_notes(text, created_at)").eq("code", code).single().throwOnError();
       return json(toReservation(row), 201);
     }

@@ -51,6 +51,10 @@ export type ConfirmCfg = {
   noteRequired?: boolean;
   option?: boolean;
   optionLabel?: string; // si existe, se muestra una casilla
+  amount?: number; // con `amountLabel` y la casilla marcada, se pide un valor en pesos
+  amountLabel?: string;
+  amountHint?: string;
+  amountMax?: number;
   details?: { k: string; v: string }[]; // resumen de lo que va a pasar
   run: (cf: ConfirmCfg) => Promise<ApiResult<unknown>>;
 };

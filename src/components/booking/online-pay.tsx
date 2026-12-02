@@ -9,8 +9,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/client/api";
 import { parseExpiry, validCardNumber } from "@/lib/card";
 import { cop, fmtDate } from "@/lib/format";
-import type { OnlinePayInfo, OnlinePayOption, OnlinePayStatus } from "@/lib/types";
-import { CheckIcon } from "@/components/ui/icons";
+import type { OnlinePayInfo, OnlinePayOption, OnlinePayStatus, PublicReservation } from "@/lib/types";
+import { PaymentStage } from "@/components/booking/reservation-payments";
 import { useSite } from "@/components/site/site-provider";
 
 const OPTION_LABEL: Record<OnlinePayOption["kind"], string> = { deposit: "Pagar el abono", full: "Pagar el total", balance: "Pagar el saldo" };
@@ -259,52 +259,45 @@ export function PayPage() {
   const { cabinName } = useSite();
   const code = (params.get("code") ?? "").toUpperCase();
   const k = params.get("k") ?? "";
-  const [info, setInfo] = useState<OnlinePayInfo | null | undefined>(undefined);
   const complete = !!code && !!k;
+  // La reserva pública (como en «Mi reserva»): con la firma del enlace basta para verla, pagar y enviar el comprobante.
+  const [r, setR] = useState<PublicReservation | null | undefined>(undefined);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!complete) return;
-    api.payments
-      .info({ code, k })
-      .then((r) => setInfo(r.status === 200 && r.data ? r.data : null))
-      .catch(() => setInfo(null));
+    api
+      .lookup({ code, k })
+      .then((res) => setR(res.status === 200 && res.data ? res.data : null))
+      .catch(() => setR(null));
   }, [code, k, complete]);
+  useEffect(load, [load]);
 
-  if (complete && info === undefined) return <Card title="Cargando tu reserva…" />;
-  if (!complete || !info)
+  if (complete && r === undefined) return <Card title="Cargando tu reserva…" />;
+  if (!complete || !r)
     return (
       <Card title="Enlace de pago no válido">
         <p className="font-semibold">Revisa que el enlace esté completo o pide uno nuevo por WhatsApp.</p>
       </Card>
     );
-  const due = Math.max(0, info.total - info.paid);
+  const cabins = r.cabins?.length ? r.cabins.map((c) => c.cabinTypeId) : [r.cabinTypeId];
   return (
-    <Card eyebrow={`Reserva ${info.code}`} title={`Hola, ${info.guestFirstName}`}>
-      <dl className="flex flex-col rounded-md bg-card-muted px-4 py-1.5">
-        {[
-          { k: info.cabins.length > 1 ? "Cabañas" : "Cabaña", v: info.cabins.map(cabinName).join(", ") },
-          { k: "Fechas", v: `${fmtDate(info.checkIn)} → ${fmtDate(info.checkOut)}` },
-          { k: "Valor total", v: cop(info.total) },
-          { k: "Pagado", v: cop(info.paid) },
-          { k: "Por pagar", v: cop(due), strong: true },
-        ].map((x, i) => (
-          <div key={x.k} className={`flex items-baseline justify-between gap-4 py-2.5 ${i ? "border-t-2 border-dotted border-on-light/15" : ""}`}>
-            <dt className={x.strong ? "font-extrabold" : "font-semibold"}>{x.k}</dt>
-            <dd className={`text-right ${x.strong ? "display text-[1.6rem] leading-none" : "font-bold"}`}>{x.v}</dd>
-          </div>
-        ))}
-      </dl>
-      {!info.provider ? (
-        <p className="font-semibold">Los pagos en línea no están disponibles en este momento. Escríbenos por WhatsApp para pagar por transferencia.</p>
-      ) : info.options.length ? (
-        <OnlinePayButtons access={{ code: info.code, k }} info={info} />
-      ) : (
-        <p className="flex items-center gap-2 font-bold">
-          <CheckIcon size={16} />
-          No tienes nada pendiente por pagar.
-        </p>
-      )}
-    </Card>
+    <>
+      <Card eyebrow={`Reserva ${r.code}`} title={r.guestFirstName ? `Hola, ${r.guestFirstName}` : "Tu reserva"}>
+        <dl className="flex flex-col rounded-md bg-card-muted px-4 py-1.5">
+          {[
+            { k: cabins.length > 1 ? "Cabañas" : "Cabaña", v: cabins.map(cabinName).join(", ") },
+            { k: "Fechas", v: `${fmtDate(r.checkIn)} → ${fmtDate(r.checkOut)}` },
+          ].map((x, i) => (
+            <div key={x.k} className={`flex items-baseline justify-between gap-4 py-2.5 ${i ? "border-t-2 border-dotted border-on-light/15" : ""}`}>
+              <dt className="font-semibold">{x.k}</dt>
+              <dd className="text-right font-bold">{x.v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+      {/* El mismo paso a paso de «Mi reserva»: cuánto, cómo y el comprobante. */}
+      <PaymentStage r={r} onRefresh={load} access={{ code: r.code, k }} />
+    </>
   );
 }
 

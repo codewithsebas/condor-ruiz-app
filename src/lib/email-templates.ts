@@ -55,7 +55,7 @@ export const EMAIL_CATALOG: {
     kind: "reservation_received",
     name: "Reserva recibida",
     when: "Al crearse la reserva (en el sitio o en el panel) sin pago.",
-    state: "Sin confirmar · pendiente de abono",
+    state: "Apartada · pendiente de abono",
     warn: "El huésped no recibirá los datos para pagar el abono.",
     vars: ["nombre", "nombre_completo", "codigo", "cabana", "llegada", "salida", "noches", "total", "abono"],
   },
@@ -84,8 +84,8 @@ export const EMAIL_CATALOG: {
   {
     kind: "reservation_moved",
     name: "Fechas movidas (sin abono)",
-    when: "Cuando otra reserva paga primero sus fechas y la sin abono se corre a las próximas libres.",
-    state: "Sin confirmar · pendiente de abono",
+    when: "Cuando Booking ocupa las fechas de una reserva sin abono y esta se corre a las próximas libres.",
+    state: "Apartada · pendiente de abono",
     vars: ["nombre", "nombre_completo", "codigo", "cabana", "llegada", "salida", "noches", "total", "abono"],
   },
   {

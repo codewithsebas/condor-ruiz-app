@@ -12,6 +12,8 @@ import "@/app/globals.css";
 // red del servidor de Hostinger, donde next/font/google falló al bajar Caveat.
 const bebas = localFont({ src: "./fonts/bebas-neue-400.woff2", variable: "--font-bebas", weight: "400" });
 const manrope = localFont({ src: "./fonts/manrope-variable.woff2", variable: "--font-manrope", weight: "200 800" });
+// Títulos de la portada (la licencia OFL va junto a la fuente).
+const marcellus = localFont({ src: "./fonts/marcellus-400.woff2", variable: "--font-marcellus", weight: "400" });
 const caveat = localFont({ src: "./fonts/caveat-variable.woff2", variable: "--font-caveat", weight: "500 600" });
 
 // Las páginas se regeneran cada hora o al guardar contenido en el panel (revalidatePath).
@@ -37,7 +39,12 @@ const ADMIN_THEME = String.raw`try{if(/^\/(admin|login)(\/|$)/.test(location.pat
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [content, cabins] = await Promise.all([getSiteContent(), getSiteCabins()]);
   return (
-    <html lang="es" data-scroll-behavior="smooth" className={`${bebas.variable} ${manrope.variable} ${caveat.variable}`} suppressHydrationWarning>
+    <html
+      lang="es"
+      data-scroll-behavior="smooth"
+      className={`${bebas.variable} ${manrope.variable} ${caveat.variable} ${marcellus.variable}`}
+      suppressHydrationWarning
+    >
       <body>
         <Script id="admin-theme" strategy="beforeInteractive">
           {ADMIN_THEME}

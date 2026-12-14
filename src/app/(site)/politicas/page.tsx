@@ -26,9 +26,9 @@ export default async function PoliciesPage() {
         </p>
         <h2 className={h2}>Abono, confirmación y saldo</h2>
         <p>
-          La reserva se confirma cuando recibimos el abono del {c.depositPct} % del valor total, o el valor total si prefieres pagarlo de una vez. Las fechas se
-          aseguran con ese pago: mientras no llegue, siguen disponibles y, si otra persona las paga primero, movemos tu reserva a las próximas fechas libres con
-          el mismo valor y te avisamos. Si el abono no llega antes de tu día de llegada, la reserva vence.
+          La reserva se confirma cuando recibimos el abono del {c.depositPct} % del valor total, o el valor total si prefieres pagarlo de una vez. Al reservar
+          apartamos tu cabaña durante 24 horas (como máximo, hasta el final de tu día de llegada). Si el abono no llega en ese plazo, la reserva vence y la
+          cabaña queda libre. Si ya nos enviaste el comprobante, la mantenemos apartada mientras lo revisamos.
         </p>
         <p>El saldo se puede pagar por transferencia antes de llegar o en recepción el día del check-in. El check-out se realiza con el saldo pagado.</p>
         {c.policies.map((p) => (

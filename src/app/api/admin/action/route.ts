@@ -19,7 +19,7 @@ import { processOutbox } from "@/lib/server/mailer";
 import { dispatchPush } from "@/lib/server/push";
 import { originOf, siteUrl } from "@/lib/server/site";
 import { createActorClient } from "@/lib/supabase/server";
-import { PAY_METHODS, unpaidUntil } from "@/lib/payments";
+import { PAY_METHODS } from "@/lib/payments";
 import { can } from "@/lib/permissions";
 import type { AdminAction, Quote, ReservationAddon } from "@/lib/types";
 
@@ -28,7 +28,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // POST /api/admin/action { code, action, ... } → cambia el estado, registra un pago, reprograma o agrega una nota.
 // confirm / balance: pago recibido en persona (efectivo o transferencia) registrado por el equipo, por el abono, por todo
 // lo que falta (full) o por un valor a elección (amount). Cualquier pago confirma una reserva pendiente.
-// extend_hold: plazo nuevo para pagar el abono (amplía la retención o, si venció, la reactiva).
+// extend_hold: otras 24 horas para pagar el abono (amplía la retención o, si venció, la reactiva si hay cabaña libre).
 // checkout: solo con el saldo pagado (la base de datos lo exige).
 export const POST = syncRoute(async (req: NextRequest) => {
   const { sb, me, error } = await requireStaff();
@@ -119,12 +119,8 @@ export const POST = syncRoute(async (req: NextRequest) => {
       const { error: noteErr } = await sb.from("reservation_notes").insert({ reservation_code: current.code, text, client_op_id: opId });
       if (noteErr && noteErr.code !== "23505") throw noteErr;
     } else if (b.action === "extend_hold") {
-      // Reactivar una vencida: vuelve a quedar sin abono (sin plazo) hasta su día de llegada, si no ha pasado.
-      const due = unpaidUntil(current.check_in);
-      if (Date.parse(due) <= Date.now()) return fail(422, "HOLD_TOO_SHORT");
-      const target = sb.from("reservations").update({ status: "pending_deposit", deposit_due_at: due });
-      if (groupCode) await target.eq("group_code", groupCode).in("status", rule.from).throwOnError();
-      else await target.eq("code", current.code).throwOnError();
+      // Todo el grupo o nada: si alguna ya no tiene cabaña libre, NO_AVAILABILITY; si ya pasó el día de llegada, HOLD_TOO_SHORT.
+      await sb.rpc("renew_hold", { p_code: current.code }).throwOnError();
     } else if (b.action === "confirm" || b.action === "balance") {
       // Valor recibido: todo lo que falta (full), uno a elección (amount) o, sin ninguno, el abono (o el saldo). La base de
       // datos rechaza un valor mayor a lo que falta.

@@ -6,7 +6,9 @@ import {
   computeQuote,
   cleanUnitLabels,
   cleanUnitNames,
+  cleanUnitsOffWeb,
   invalidPersonRates,
+  offWebBlocks,
   invalidUnitLabels,
   invalidUnitNames,
   depositDueAt,
@@ -37,7 +39,7 @@ import { can, canManageRole, isAdminRole, type Permission } from "@/lib/permissi
 import { MOCK_DB_KEY } from "@/lib/mock/keys";
 import { groupMoney, groupOf } from "@/lib/groups";
 import { addDays, sleep, todayISO } from "@/lib/format";
-import { manualPaymentNote, paymentParts, splitByMethod, unpaidUntil, type PaymentPart } from "@/lib/payments";
+import { manualPaymentNote, paymentParts, splitByMethod, holdUntil, unpaidUntil, type PaymentPart } from "@/lib/payments";
 import { invalidTemplate, isTemplateKind, stateEmailKind, type EmailTemplate } from "@/lib/email-templates";
 import { defaultContent, defaultTexts, mergeTexts, type Decoration, type SiteContent, type SiteService } from "@/lib/site";
 import { mergeTheme } from "@/lib/theme";
@@ -398,9 +400,15 @@ function registerGroupPayment(
   return null;
 }
 
-// Cabañas de una reserva nueva con varias: cada una toma su unidad y la siguiente del mismo tipo ya no la ve.
-function allocateUnits(db: Db, cabins: { cabinTypeId: string; unit?: number | null }[], ci: string, co: string): number[] | null {
+// Ocupación para la web: las cabañas que solo se reservan desde el panel cuentan como ocupadas.
+const webOcc = (db: Db, from: string, to: string) => {
   const o = occ(db);
+  return { ...o, blocks: [...o.blocks, ...offWebBlocks(db.cabins, from, to).map((b) => ({ ...b, id: "", reason: "", notes: "" }))] };
+};
+
+// Cabañas de una reserva nueva con varias: cada una toma su unidad y la siguiente del mismo tipo ya no la ve.
+function allocateUnits(db: Db, cabins: { cabinTypeId: string; unit?: number | null }[], ci: string, co: string, web = false): number[] | null {
+  const o = web ? webOcc(db, ci, co) : occ(db);
   const units: number[] = [];
   for (const c of cabins) {
     const n = unitsOf(db)[c.cabinTypeId] ?? 0;
@@ -541,6 +549,23 @@ const pubOne = (db: Db, r: Reservation): PublicReservation => ({
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .slice(0, 8),
 });
+
+// Como renew_hold: otras 24 horas. Una vencida vuelve a su cabaña si sigue libre o a la primera libre; todas o ninguna.
+function renewHold(db: Db, rows: Reservation[]) {
+  const before = rows.map((r) => ({ status: r.status, unit: r.unit }));
+  for (const r of rows) {
+    if (r.status === "expired") {
+      const unit = findUnit(occ(db), unitsOf(db)[r.cabinTypeId] ?? 0, r.cabinTypeId, r.checkIn, r.checkOut, r.code, [r.unit]);
+      if (!unit) {
+        rows.forEach((x, i) => Object.assign(x, before[i]));
+        return false;
+      }
+      Object.assign(r, { unit, status: "pending_deposit" });
+    }
+  }
+  rows.forEach((r) => (r.depositDueAt = holdUntil(r.checkIn)));
+  return true;
+}
 
 // Mismo plazo que run_payment_deadlines: las retenciones sin abono vencen.
 function expire(db: Db) {
@@ -723,10 +748,12 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
   if (method === "GET" && path === "/cabin-types") return ok(activeTypes(db));
 
   if (method === "GET" && path === "/availability/calendar")
-    return ok({ unavailableDates: unavailableDates(occ(db), unitsOf(db)[q.cabinTypeId] ?? 0, q.cabinTypeId, q.from, q.to) });
+    return ok({ unavailableDates: unavailableDates(webOcc(db, q.from, q.to), unitsOf(db)[q.cabinTypeId] ?? 0, q.cabinTypeId, q.from, q.to) });
 
   if (method === "GET" && path === "/availability")
-    return ok(availability(occ(db), activeTypes(db), unitsOf(db), q.checkIn, q.checkOut, (+q.adults || 0) + (+q.children || 0), db.seasons));
+    return ok(
+      availability(webOcc(db, q.checkIn, q.checkOut), activeTypes(db), unitsOf(db), q.checkIn, q.checkOut, (+q.adults || 0) + (+q.children || 0), db.seasons),
+    );
 
   if (method === "POST" && path === "/reservations") {
     const body = opts.body as ReservationInput;
@@ -750,7 +777,7 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     if (!addons) f.addons = "Alguna decoración ya no está disponible. Vuelve a elegirlas.";
     if (Object.keys(f).length || !addons) return invalid(f);
     const cabins = [{ cabinTypeId: body.cabinTypeId, adults: body.adults, children: body.children }, ...(body.more ?? [])];
-    const units = allocateUnits(db, cabins, body.checkIn, body.checkOut);
+    const units = allocateUnits(db, cabins, body.checkIn, body.checkOut, true);
     if (!units) return { status: 409, data: { error: "DATES_UNAVAILABLE" } };
     const unit = units[0];
     const r: Reservation = {
@@ -1010,7 +1037,7 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
       unit,
       status: "pending_deposit",
       quote: withAddons(quotes[0] ?? quote, addons),
-      depositDueAt: unpaidUntil(b.checkIn),
+      depositDueAt: holdUntil(b.checkIn),
       createdAt: new Date().toISOString(),
       createdByName: meOf().name || meOf().email,
       notes: [],
@@ -1066,9 +1093,8 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
       return ok(r);
     }
     if (body.action === "extend_hold" && group.length > 1) {
-      const due = unpaidUntil(r.checkIn);
-      if (Date.parse(due) <= Date.now()) return { status: 422, data: { error: "HOLD_TOO_SHORT" } };
-      group.forEach((x) => Object.assign(x, { status: "pending_deposit", depositDueAt: due }));
+      if (Date.parse(unpaidUntil(r.checkIn)) <= Date.now()) return { status: 422, data: { error: "HOLD_TOO_SHORT" } };
+      if (!renewHold(db, group)) return { status: 409, data: { error: "NO_AVAILABILITY" } };
       save(db);
       return ok(r);
     }
@@ -1083,10 +1109,8 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     }
     if (body.action === "extend_hold") {
       if (r.status !== "pending_deposit" && r.status !== "expired") return { status: 422, data: { error: "INVALID_TRANSITION" } };
-      // Sin plazo: vuelve a quedar sin abono (no aparta fechas) hasta su día de llegada.
-      const due = unpaidUntil(r.checkIn);
-      if (Date.parse(due) <= Date.now()) return { status: 422, data: { error: "HOLD_TOO_SHORT" } };
-      Object.assign(r, { status: "pending_deposit", depositDueAt: due });
+      if (Date.parse(unpaidUntil(r.checkIn)) <= Date.now()) return { status: 422, data: { error: "HOLD_TOO_SHORT" } };
+      if (!renewHold(db, [r])) return { status: 409, data: { error: "NO_AVAILABILITY" } };
       save(db);
       return ok(r);
     }
@@ -1226,6 +1250,7 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
         units: b.units,
         unitLabels: cleanUnitLabels(b.unitLabels, b.units),
         unitNames: cleanUnitNames(b.unitNames, b.units),
+        ...(b.unitsOffWeb !== undefined && { unitsOffWeb: cleanUnitsOffWeb(b.unitsOffWeb, b.units) }),
         precioPareja: b.precioPareja,
         personaAdicional: b.personaAdicional,
         activa: b.activa,

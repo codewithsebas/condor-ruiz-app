@@ -116,7 +116,7 @@ export function GroupBuilder({
     <section aria-labelledby="group-title" className="flex flex-col gap-4 rounded-lg bg-card p-4 text-on-light sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 id="group-title" className="display text-[1.35rem] leading-tight">
+          <h3 id="group-title" className="font-title text-[1.6rem] leading-tight">
             Varias cabañas
           </h3>
           <p className="mt-1 text-[.9rem]">
@@ -135,7 +135,7 @@ export function GroupBuilder({
           const max = t?.maxPersonas ?? 6;
           const q = quotes[i];
           return (
-            <li key={i} className="flex flex-col gap-2 rounded-md border-2 border-card-muted p-3">
+            <li key={i} className="flex flex-col gap-2 rounded-md border border-on-light/15 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong>{`Cabaña ${i + 1}`}</strong>
                 <span className="flex items-center gap-3">

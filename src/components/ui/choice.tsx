@@ -29,7 +29,7 @@ type ToggleCardProps = {
 export function ToggleCard({ id, icon, title, description, checked, onChange, children }: ToggleCardProps) {
   return (
     <div
-      className={`rounded-md border-2 transition-[border-color,background-color] duration-200 ${checked ? "border-on-light/25 bg-card" : "border-transparent bg-card-muted"}`}
+      className={`rounded-md border transition-[border-color,background-color] duration-200 ${checked ? "border-on-light/25 bg-card" : "border-transparent bg-card-muted"}`}
     >
       <button
         id={id}
@@ -46,13 +46,13 @@ export function ToggleCard({ id, icon, title, description, checked, onChange, ch
           {icon}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[1rem] leading-tight font-extrabold">{title}</span>
+          <span className="text-[1rem] leading-tight font-bold">{title}</span>
           <span className="text-[.86rem] leading-snug">{description}</span>
         </span>
         <SwitchTrack on={checked} />
       </button>
       {checked && children && (
-        <div className="flex flex-col gap-3 border-t-2 border-dotted border-card-muted px-4 pt-4 pb-4.5 motion-safe:animate-fade-in sm:px-5">{children}</div>
+        <div className="flex flex-col gap-3 border-t border-on-light/12 px-4 pt-4 pb-4.5 motion-safe:animate-fade-in sm:px-5">{children}</div>
       )}
     </div>
   );
@@ -73,7 +73,7 @@ type CheckOptionProps = {
 // Casilla propia: la nativa queda oculta pero accesible (teclado, lector de pantalla, formularios); la marca se dibuja al activarla.
 export function CheckOption({ id, checked, onChange, invalid, describedBy, note, card = false, className = "", children }: CheckOptionProps) {
   const frame = card
-    ? `rounded-md border-2 px-4 py-3.5 transition-[border-color,background-color] duration-200 ${invalid ? "border-error bg-card" : checked ? "border-on-light/25 bg-card" : "border-card-muted hover:border-on-light/25"}`
+    ? `rounded-md border px-4 py-3.5 transition-[border-color,background-color] duration-200 ${invalid ? "border-error bg-card" : checked ? "border-on-light/25 bg-card" : "border-on-light/15 hover:border-on-light/35"}`
     : "py-1.5";
   return (
     <label className={`group flex min-h-11 cursor-pointer items-start gap-3 ${frame} ${className}`}>

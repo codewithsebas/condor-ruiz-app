@@ -5,6 +5,7 @@ import {
   BLOCKING_STATUSES,
   cleanUnitLabels,
   cleanUnitNames,
+  cleanUnitsOffWeb,
   invalidUnitLabels,
   invalidUnitNames,
   personRatesText,
@@ -16,7 +17,7 @@ import {
 import { paymentsOf, recordsByCode } from "@/lib/admin-metrics";
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
   BathIcon,
   ArrowDownIcon,
@@ -64,6 +65,7 @@ import {
   Spinner,
   Stepper,
   Switch,
+  SwitchButton,
   buttonClass,
   enter,
 } from "@/components/admin/ui";
@@ -390,6 +392,7 @@ const EMPTY: CabinInput = {
   precioPareja: 0,
   personaAdicional: 0,
   activa: true,
+  unitsOffWeb: [],
 };
 
 // Crear (sin id) o editar una cabaña.
@@ -410,6 +413,7 @@ export function CabinEditor({ id }: { id?: string }) {
         units: current.units,
         unitLabels: cleanUnitLabels(current.unitLabels, current.units),
         unitNames: cleanUnitNames(current.unitNames, current.units),
+        unitsOffWeb: cleanUnitsOffWeb(current.unitsOffWeb, current.units),
         precioPareja: current.precioPareja,
         personaAdicional: current.personaAdicional,
         activa: current.activa,
@@ -419,6 +423,10 @@ export function CabinEditor({ id }: { id?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [feature, setFeature] = useState("");
+  // Fotos elegidas al crear: se quedan en este dispositivo y se suben apenas la cabaña existe.
+  const draft = useDraftPhotos();
+  const [uploading, setUploading] = useState(0);
+  const sendPhotos = useSendPhotos();
   const dirty = JSON.stringify(v) !== JSON.stringify(base);
   // Un número puesto a mano no debería estar también en otra cabaña: es la misma puerta. Se avisa, no se bloquea.
   const repeatedElsewhere = cleanUnitLabels(v.unitLabels, v.units)
@@ -427,6 +435,7 @@ export function CabinEditor({ id }: { id?: string }) {
       const other = data.cabinTypes.find((c) => c.id !== current?.id && cleanUnitLabels(c.unitLabels, c.units).includes(label));
       return other ? [{ label, cabin: other.nombre }] : [];
     });
+  const offWeb = cleanUnitsOffWeb(v.unitsOffWeb, v.units); // cabañas que no se reservan por la web
   const set = (p: Partial<CabinInput>) => setV((x) => ({ ...x, ...p }));
 
   if (id && !current)
@@ -474,6 +483,8 @@ export function CabinEditor({ id }: { id?: string }) {
         ...v,
         unitLabels: cleanUnitLabels(v.unitLabels, v.units),
         unitNames: cleanUnitNames(v.unitNames, v.units),
+        // Solo si cambió: sin el campo, el servidor conserva las guardadas.
+        unitsOffWeb: String(offWeb) === String(base.unitsOffWeb ?? []) ? undefined : offWeb,
         nombre: v.nombre.trim(),
         descripcion: v.descripcion.trim(),
         badge: v.badge.trim(),
@@ -484,15 +495,32 @@ export function CabinEditor({ id }: { id?: string }) {
       if (r.status !== 200 || !Array.isArray(r.data)) throw 0;
       const list = r.data;
       setData((d) => ({ ...d, cabinTypes: list }));
-      toast(current ? "Cambios guardados" : "Cabaña creada. Ahora puedes agregarle fotos.");
-      if (!current) {
-        const created = list.find((c) => !data.cabinTypes.some((x) => x.id === c.id));
-        if (created) go(paths.cabana(created.id));
+      if (current) return toast("Cambios guardados");
+      const created = list.find((c) => !data.cabinTypes.some((x) => x.id === c.id));
+      if (!created) return toast("Cabaña creada");
+      if (!draft.photos.length) toast("Cabaña creada. Puedes agregarle fotos cuando quieras.");
+      else {
+        // La cabaña ya existe: si alguna foto falla, se avisa y se abre su ficha para volver a subirla.
+        const sent = await sendPhotos(
+          created.id,
+          draft.photos.map((x) => x.file),
+          setUploading,
+        );
+        if (sent.auth) return;
+        if (sent.unavailable) toast("Cabaña creada. La subida de fotos no está disponible en modo simulado.", "error");
+        else if (sent.failed.length)
+          toast(
+            `Cabaña creada, pero no se ${sent.failed.length === 1 ? "pudo subir" : "pudieron subir"}: ${sent.failed.join(", ")}. Vuelve a subirlas aquí.`,
+            "error",
+          );
+        else toast(`Cabaña creada con ${plural(sent.done, "foto", "fotos")}.${lowText(sent.low)}`, sent.low ? "error" : "ok");
       }
+      go(paths.cabana(created.id));
     } catch {
       toast("No se pudo guardar la cabaña. Inténtalo de nuevo.", "error");
     } finally {
       setBusy(false);
+      setUploading(0);
     }
   }
 
@@ -500,7 +528,7 @@ export function CabinEditor({ id }: { id?: string }) {
     <>
       <PageHeader
         title={current ? current.nombre : "Nueva cabaña"}
-        description={current ? "Los cambios se publican en el sitio al guardar." : "Completa la información básica. Después de crearla podrás agregar fotos."}
+        description={current ? "Los cambios se publican en el sitio al guardar." : "Completa la información y elige las fotos. Se publican al crear la cabaña."}
         actions={
           <Link href={paths.cabanas} className={buttonClass("ghost")}>
             <ArrowLeftIcon size={15} />
@@ -583,20 +611,24 @@ export function CabinEditor({ id }: { id?: string }) {
               </Field>
               {v.units > 0 && (
                 <fieldset className="flex min-w-0 flex-col gap-2 sm:col-span-2">
-                  <legend className="text-[13px] font-semibold text-ink">Número y nombre de cada cabaña</legend>
+                  <legend className="text-[13px] font-semibold text-ink">Cada cabaña de este tipo</legend>
                   <p className="text-[12.5px] text-ink-muted">
                     El número es el de la finca y de Booking (en blanco, el orden 1, 2, 3…). El nombre es opcional: si lo pones, se muestra en lugar de «Cabaña
-                    N» en el calendario, las reservas, los bloqueos y los correos.
+                    N» en el calendario, las reservas, los bloqueos y los correos. Apaga «En la web» para que una cabaña solo se reserve desde el panel.
                   </p>
                   <div className="flex flex-col gap-2">
-                    <div aria-hidden="true" className="grid grid-cols-[84px_1fr] gap-2 text-[12px] font-semibold text-ink-muted">
+                    <div
+                      aria-hidden="true"
+                      className="grid grid-cols-[64px_1fr_68px] gap-2 text-[12px] font-semibold text-ink-muted sm:grid-cols-[84px_1fr_84px]"
+                    >
                       <span>Número</span>
                       <span>Nombre (opcional)</span>
+                      <span className="text-center">En la web</span>
                     </div>
                     {cleanUnitLabels(v.unitLabels, v.units).map((label, i) => {
                       const raw = v.unitNames?.[i] ?? "";
                       return (
-                        <div key={i} className="grid grid-cols-[84px_1fr] gap-2">
+                        <div key={i} className="grid grid-cols-[64px_1fr_68px] items-center gap-2 sm:grid-cols-[84px_1fr_84px]">
                           <input
                             aria-label={`Número de la cabaña ${i + 1} de este tipo`}
                             type="text"
@@ -627,10 +659,24 @@ export function CabinEditor({ id }: { id?: string }) {
                             }}
                             className={adminInput}
                           />
+                          <span className="flex justify-center">
+                            <SwitchButton
+                              checked={!offWeb.includes(i + 1)}
+                              label={`${raw.trim() || `Cabaña ${label.trim() || i + 1}`}: se puede reservar por la web`}
+                              onChange={(on) => set({ unitsOffWeb: cleanUnitsOffWeb(on ? offWeb.filter((u) => u !== i + 1) : [...offWeb, i + 1], v.units) })}
+                            />
+                          </span>
                         </div>
                       );
                     })}
                   </div>
+                  {offWeb.length > 0 && (
+                    <Callout tone={offWeb.length === v.units ? "warning" : "info"}>
+                      {offWeb.length === v.units
+                        ? "Ninguna cabaña de este tipo se puede reservar por la web: en el sitio saldrá sin disponibilidad. El equipo sí puede reservarlas desde el panel."
+                        : `${plural(v.units - offWeb.length, "cabaña se puede", "cabañas se pueden")} reservar por la web y ${plural(offWeb.length, "cabaña solo", "cabañas solo")} desde el panel. Las reservas que ya existen no cambian.`}
+                    </Callout>
+                  )}
                   {errors.unitLabels && <FieldError>{errors.unitLabels}</FieldError>}
                   {errors.unitNames && <FieldError>{errors.unitNames}</FieldError>}
                   {repeatedElsewhere.length > 0 && (
@@ -734,14 +780,14 @@ export function CabinEditor({ id }: { id?: string }) {
             dirty={dirty || !current}
             onDiscard={() => (current ? setV(base) : go(paths.cabanas))}
             onSave={save}
-            saveLabel={busy ? "Guardando…" : current ? "Guardar cambios" : "Crear cabaña"}
+            saveLabel={uploading ? `Subiendo fotos (${uploading})…` : busy ? "Guardando…" : current ? "Guardar cambios" : "Crear cabaña"}
           />
         </div>
 
         <div className="flex flex-col gap-4 xl:sticky xl:top-20">
-          {current ? <PhotoManager c={current} /> : <Callout>Guarda la cabaña para agregar fotos.</Callout>}
+          {current ? <PhotoManager c={current} /> : <DraftPhotos draft={draft} busy={busy} />}
           {current && <CabinBathrooms cabinTypeId={current.id} />}
-          <Preview tiers={current?.preciosPersonas} v={v} photo={current?.fotos[0]} />
+          <Preview tiers={current?.preciosPersonas} v={v} photo={current ? current.fotos[0] : draft.photos[0]?.url} />
         </div>
       </div>
     </>
@@ -750,47 +796,98 @@ export function CabinEditor({ id }: { id?: string }) {
 
 /* ───────────── Fotos de la cabaña ───────────── */
 
-function PhotoManager({ c }: { c: CabinType }) {
-  const { setData, ask, toast, onAuthError } = useAdmin();
-  const input = useRef<HTMLInputElement>(null);
-  const [queue, setQueue] = useState(0);
-  const [over, setOver] = useState(false);
-  const full = c.fotos.length >= 12;
+const MAX_PHOTOS = 12;
+const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
+const lowText = (low: number) => (low ? ` ${plural(low, "tiene", "tienen")} poca resolución y puede verse borrosa.` : "");
 
-  async function upload(files: File[]) {
-    const list = files.filter((f) => f.type.startsWith("image/")).slice(0, 12 - c.fotos.length);
-    if (!list.length) return;
-    setQueue(list.length);
-    let low = 0;
-    let done = 0;
-    for (const f of list) {
+// Prepara y sube las fotos de una en una, en orden (la primera queda de portada). `onLeft`: cuántas faltan.
+function useSendPhotos() {
+  const { setData, onAuthError } = useAdmin();
+  return async (cabinId: string, files: File[], onLeft: (n: number) => void) => {
+    const out = { done: 0, low: 0, failed: [] as string[], auth: false, unavailable: false };
+    onLeft(files.length);
+    for (const [i, f] of files.entries()) {
       try {
         const size = await imageSize(f);
-        if (size.width < CABIN_PHOTO.min[0] || size.height < CABIN_PHOTO.min[1]) low++;
         const blob = await resizeImage(f, { min: CABIN_PHOTO.min });
-        const r = await api.admin.uploadCabinPhoto(c.id, blob, `${c.id}.${blob.type === "image/webp" ? "webp" : "jpg"}`);
-        if (r.status === 401 || r.status === 403) return onAuthError();
+        const r = await api.admin.uploadCabinPhoto(cabinId, blob, `${cabinId}.${blob.type === "image/webp" ? "webp" : "jpg"}`);
+        if (r.status === 401 || r.status === 403) {
+          onAuthError();
+          out.auth = true;
+          break;
+        }
         if (r.status === 501) {
-          toast("La subida de fotos no está disponible en modo simulado.", "error");
+          out.unavailable = true;
           break;
         }
         if (r.status !== 200 || !r.data) throw 0;
         const types = r.data;
         setData((d) => ({ ...d, cabinTypes: types }));
-        done++;
+        out.done++;
+        if (size.width < CABIN_PHOTO.min[0] || size.height < CABIN_PHOTO.min[1]) out.low++;
       } catch {
-        toast(`No se pudo subir ${f.name}.`, "error");
+        out.failed.push(f.name);
       }
-      setQueue((q) => q - 1);
+      onLeft(files.length - i - 1);
     }
-    setQueue(0);
-    if (done)
-      toast(
-        low
-          ? `${plural(done, "foto publicada", "fotos publicadas")}. ${plural(low, "tiene", "tienen")} poca resolución y puede verse borrosa.`
-          : plural(done, "foto publicada", "fotos publicadas"),
-        low ? "error" : "ok",
-      );
+    onLeft(0);
+    return out;
+  };
+}
+
+type DraftPhoto = { file: File; url: string };
+
+// Fotos elegidas antes de que la cabaña exista, con una vista previa local de cada una.
+function useDraftPhotos() {
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const urls = useRef(new Set<string>());
+  useEffect(() => {
+    const all = urls.current;
+    return () => all.forEach((u) => URL.revokeObjectURL(u));
+  }, []);
+  return {
+    photos,
+    add: (files: File[]) => {
+      const next = files.map((file) => ({ file, url: URL.createObjectURL(file) }));
+      next.forEach((x) => urls.current.add(x.url));
+      setPhotos((p) => [...p, ...next]);
+    },
+    reorder: (order: string[]) => setPhotos((p) => order.flatMap((u) => p.filter((x) => x.url === u))),
+    remove: (url: string) => {
+      setPhotos((p) => p.filter((x) => x.url !== url));
+      URL.revokeObjectURL(url);
+      urls.current.delete(url);
+    },
+  };
+}
+
+function DraftPhotos({ draft, busy }: { draft: ReturnType<typeof useDraftPhotos>; busy: boolean }) {
+  const n = draft.photos.length;
+  return (
+    <PhotoCard
+      photos={draft.photos.map((x) => x.url)}
+      name="la cabaña nueva"
+      subtitle={n ? `${plural(n, "foto", "fotos")} de ${MAX_PHOTOS} · se suben al crear la cabaña` : "Se suben al crear la cabaña · la primera es la portada"}
+      action="Elegir"
+      disabled={busy}
+      onFiles={draft.add}
+      onReorder={draft.reorder}
+      onRemove={draft.remove}
+    />
+  );
+}
+
+function PhotoManager({ c }: { c: CabinType }) {
+  const { setData, ask, toast } = useAdmin();
+  const [queue, setQueue] = useState(0);
+  const sendPhotos = useSendPhotos();
+
+  async function upload(files: File[]) {
+    const r = await sendPhotos(c.id, files, setQueue);
+    if (r.auth) return;
+    if (r.unavailable) return toast("La subida de fotos no está disponible en modo simulado.", "error");
+    if (r.failed.length) toast(`No se ${r.failed.length === 1 ? "pudo" : "pudieron"} subir ${r.failed.join(", ")}.`, "error");
+    if (r.done) toast(`${plural(r.done, "foto publicada", "fotos publicadas")}.${lowText(r.low)}`, r.low ? "error" : "ok");
   }
 
   const reorder = async (fotos: string[]) => {
@@ -800,10 +897,69 @@ function PhotoManager({ c }: { c: CabinType }) {
     const types = r.data;
     setData((d) => ({ ...d, cabinTypes: types }));
   };
+
+  return (
+    <PhotoCard
+      photos={c.fotos}
+      name={c.nombre}
+      subtitle={`${plural(c.fotos.length, "foto", "fotos")} de ${MAX_PHOTOS} · la primera es la portada`}
+      action="Subir"
+      queue={queue}
+      onFiles={upload}
+      onReorder={reorder}
+      onRemove={(url) =>
+        ask({
+          title: "Quitar foto",
+          text: `Se quita de ${c.nombre} y del sitio.`,
+          okLabel: "Quitar",
+          danger: true,
+          done: "Foto quitada",
+          run: () => api.admin.deleteCabinPhoto(c.id, url),
+        })
+      }
+    />
+  );
+}
+
+// Galería con sus controles: la misma para las fotos publicadas y para las elegidas antes de crear la cabaña.
+function PhotoCard({
+  photos,
+  name,
+  subtitle,
+  action,
+  queue = 0,
+  disabled = false,
+  onFiles,
+  onReorder,
+  onRemove,
+}: {
+  photos: string[];
+  name: string;
+  subtitle: string;
+  action: string;
+  queue?: number; // fotos que faltan por subir
+  disabled?: boolean;
+  onFiles: (files: File[]) => void;
+  onReorder: (photos: string[]) => void;
+  onRemove: (url: string) => void;
+}) {
+  const { toast } = useAdmin();
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const locked = disabled || queue > 0;
+
+  const add = (files: File[]) => {
+    if (locked || !files.length) return;
+    const ok = files.filter((f) => ACCEPTED.includes(f.type));
+    const list = ok.slice(0, MAX_PHOTOS - photos.length);
+    if (ok.length < files.length) toast("Solo se admiten fotos JPG, PNG o WebP.", "error");
+    else if (list.length < ok.length) toast(`Cada cabaña admite hasta ${MAX_PHOTOS} fotos: las demás no se agregaron.`, "error");
+    if (list.length) onFiles(list);
+  };
   const move = (i: number, d: number) => {
-    const f = [...c.fotos];
+    const f = [...photos];
     [f[i], f[i + d]] = [f[i + d], f[i]];
-    reorder(f);
+    onReorder(f);
   };
 
   const drop = {
@@ -815,7 +971,7 @@ function PhotoManager({ c }: { c: CabinType }) {
     onDrop: (e: DragEvent) => {
       e.preventDefault();
       setOver(false);
-      upload([...e.dataTransfer.files]);
+      add([...e.dataTransfer.files]);
     },
   };
 
@@ -825,16 +981,16 @@ function PhotoManager({ c }: { c: CabinType }) {
         id="cb-photos"
         icon={<ImageIcon size={18} />}
         title="Fotos"
-        subtitle={`${plural(c.fotos.length, "foto", "fotos")} de 12 · la primera es la portada`}
+        subtitle={subtitle}
         actions={
           <Button
             size="sm"
             variant="primary"
-            icon={queue ? <Spinner size={13} /> : <UploadIcon size={14} />}
-            disabled={full || queue > 0}
+            icon={queue || disabled ? <Spinner size={13} /> : <UploadIcon size={14} />}
+            disabled={photos.length >= MAX_PHOTOS || locked}
             onClick={() => input.current?.click()}
           >
-            {queue ? `Subiendo ${queue}…` : "Subir"}
+            {queue ? `Subiendo ${queue}…` : action}
           </Button>
         }
       />
@@ -847,15 +1003,15 @@ function PhotoManager({ c }: { c: CabinType }) {
         tabIndex={-1}
         aria-hidden="true"
         onChange={(e) => {
-          upload([...(e.target.files ?? [])]);
+          add([...(e.target.files ?? [])]);
           e.target.value = "";
         }}
       />
-      {c.fotos.length ? (
+      {photos.length ? (
         <ul className={`grid grid-cols-2 gap-2 rounded-[16px] transition-shadow ${over ? "ring-4 ring-focus/15" : ""}`}>
-          {c.fotos.map((url, i) => (
+          {photos.map((url, i) => (
             <li key={url} className="group relative aspect-4/3 overflow-hidden rounded-[16px] bg-canvas">
-              <Image src={url} alt={`Foto ${i + 1} de ${c.nombre}`} fill sizes="200px" className="object-cover" />
+              <Image src={url} alt={`Foto ${i + 1} de ${name}`} fill sizes="200px" className="object-cover" />
               {i === 0 && (
                 <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-panel px-2 py-0.5 text-[12px] leading-[1.5] font-semibold whitespace-nowrap text-ink shadow-panel">
                   <StarOutlineIcon size={11} />
@@ -864,34 +1020,20 @@ function PhotoManager({ c }: { c: CabinType }) {
               )}
               <div className="absolute inset-x-1.5 bottom-1.5 flex justify-between gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
                 <span className="flex gap-1 rounded-full bg-paper/95 p-0.5 shadow-panel">
-                  <IconButton label="Mover a la izquierda" size="sm" disabled={i === 0} onClick={() => move(i, -1)}>
+                  <IconButton label="Mover a la izquierda" size="sm" disabled={locked || i === 0} onClick={() => move(i, -1)}>
                     <ArrowLeftIcon size={14} />
                   </IconButton>
-                  <IconButton label="Mover a la derecha" size="sm" disabled={i === c.fotos.length - 1} onClick={() => move(i, 1)}>
+                  <IconButton label="Mover a la derecha" size="sm" disabled={locked || i === photos.length - 1} onClick={() => move(i, 1)}>
                     <ArrowRightIcon size={14} />
                   </IconButton>
                   {i > 0 && (
-                    <IconButton label="Usar como portada" size="sm" onClick={() => reorder([url, ...c.fotos.filter((x) => x !== url)])}>
+                    <IconButton label="Usar como portada" size="sm" disabled={locked} onClick={() => onReorder([url, ...photos.filter((x) => x !== url)])}>
                       <StarOutlineIcon size={14} />
                     </IconButton>
                   )}
                 </span>
                 <span className="rounded-full bg-paper/95 p-0.5 shadow-panel">
-                  <IconButton
-                    label={`Quitar foto ${i + 1}`}
-                    size="sm"
-                    variant="danger-ghost"
-                    onClick={() =>
-                      ask({
-                        title: "Quitar foto",
-                        text: `Se quita de ${c.nombre} y del sitio.`,
-                        okLabel: "Quitar",
-                        danger: true,
-                        done: "Foto quitada",
-                        run: () => api.admin.deleteCabinPhoto(c.id, url),
-                      })
-                    }
-                  >
+                  <IconButton label={`Quitar foto ${i + 1}`} size="sm" variant="danger-ghost" disabled={locked} onClick={() => onRemove(url)}>
                     <TrashIcon size={14} />
                   </IconButton>
                 </span>
@@ -902,6 +1044,7 @@ function PhotoManager({ c }: { c: CabinType }) {
       ) : (
         <button
           type="button"
+          disabled={locked}
           onClick={() => input.current?.click()}
           className={`flex flex-col items-center gap-2 rounded-[18px] border-2 border-dashed px-4 py-8 text-center transition-colors ${over ? "border-focus bg-green-soft" : "border-line-strong hover:bg-canvas/60"}`}
         >
@@ -920,6 +1063,7 @@ function PhotoManager({ c }: { c: CabinType }) {
 // Réplica de la tarjeta de la portada (mismos estilos del sitio) para ver el resultado antes de guardar.
 function Preview({ v, photo, tiers }: { v: CabinInput; photo?: string; tiers?: PersonRates }) {
   const { data } = useAdmin();
+  const steps = personSteps(tiers);
   return (
     <section aria-labelledby="cb-prev" className="flex flex-col gap-2">
       <h2 id="cb-prev" className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-muted">
@@ -929,47 +1073,40 @@ function Preview({ v, photo, tiers }: { v: CabinInput; photo?: string; tiers?: P
       <article
         aria-hidden="true"
         style={themeStyle(data.site.theme)}
-        className="pointer-events-none flex flex-col gap-3 rounded-lg bg-card p-2.5 text-on-light"
+        className="pointer-events-none flex flex-col overflow-hidden rounded-md bg-white text-on-light ring-1 ring-on-light/10"
       >
-        <div className="relative aspect-4/3 overflow-hidden rounded-md bg-card-muted">
+        <div className="relative aspect-4/3 overflow-hidden bg-card-muted">
           {photo ? (
             <Image src={photo} alt="" fill sizes="400px" className="object-cover" />
           ) : (
             <div className="absolute inset-0 grid place-items-center text-[12px] opacity-60">Sin foto de portada</div>
           )}
-          {v.badge && <span className="absolute top-2.5 left-2.5 rounded-full bg-highlight px-3 py-1 text-[.72rem] font-extrabold">{v.badge}</span>}
+          <span className="absolute top-3 left-3 rounded-sm bg-cta px-3 py-1.5 text-[.88rem] font-bold text-cta-text tabular-nums">
+            {cop(steps.length ? tiers![steps[0]] : v.precioPareja)} <span className="text-[.78rem] font-medium">/ noche</span>
+          </span>
+          <span className="absolute top-3 right-3 flex items-center gap-1.5 rounded-sm bg-black/55 px-2.5 py-1.5 text-[.82rem] font-bold text-white">
+            <UsersIcon size={15} />
+            {v.maxPersonas}
+          </span>
+          {v.badge && <span className="absolute bottom-3 left-3 rounded-sm bg-highlight px-2.5 py-1 text-[.78rem] font-bold">{v.badge}</span>}
         </div>
-        <div className="flex flex-col gap-2 px-1.5 pb-1.5">
-          <h3 className="display text-[1.9rem] leading-none">{v.nombre || "Nombre de la cabaña"}</h3>
-          {v.descripcion && <p className="line-clamp-3 text-[.82rem]">{v.descripcion}</p>}
+        <div className="flex flex-col gap-3 p-5">
+          <h3 className="font-title text-[1.5rem] leading-tight">{v.nombre || "Nombre de la cabaña"}</h3>
+          {v.descripcion && <p className="line-clamp-3 text-[.86rem] text-on-light-muted">{v.descripcion}</p>}
           {v.caracteristicas.length > 0 && (
-            <ul className="flex flex-wrap gap-1">
-              {v.caracteristicas.slice(0, 6).map((f) => (
-                <li key={f} className="rounded-full bg-card-muted px-2.5 py-0.5 text-[.72rem] font-semibold">
+            <ul className="flex flex-wrap gap-1.5">
+              {v.caracteristicas.map((f) => (
+                <li key={f} className="rounded-sm bg-card-muted px-2 py-0.5 text-[.78rem] font-medium">
                   {f}
                 </li>
               ))}
             </ul>
           )}
-          <dl className="grid grid-cols-[auto_auto] justify-start gap-x-4 gap-y-0.5 text-[.8rem]">
-            {personSteps(tiers).length ? (
-              personSteps(tiers).map((n) => (
-                <div key={n} className="contents">
-                  <dt>{`Noche para ${n}`}</dt>
-                  <dd className="font-extrabold">{cop(tiers![n])}</dd>
-                </div>
-              ))
-            ) : (
-              <>
-                <dt>Noche para 2</dt>
-                <dd className="font-extrabold">{cop(v.precioPareja)}</dd>
-                <dt>Persona adicional</dt>
-                <dd className="font-bold">{cop(v.personaAdicional)}</dd>
-              </>
-            )}
-            <dt>Capacidad</dt>
-            <dd className="font-bold">Máximo {v.maxPersonas} personas</dd>
-          </dl>
+          <p className="border-t border-on-light/10 pt-3 text-[.82rem] text-on-light-muted">
+            {steps.length
+              ? `Precio por noche: ${personRatesText(tiers!)}.`
+              : `Precio en pareja. Persona adicional: ${cop(v.personaAdicional)} por noche, hasta ${v.maxPersonas}.`}
+          </p>
         </div>
       </article>
     </section>

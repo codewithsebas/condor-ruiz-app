@@ -9,6 +9,7 @@ import { fmtTime } from "@/lib/site";
 import { useAdmin } from "@/components/admin/context";
 import { type NewReservationDraft } from "@/components/admin/new-reservation";
 import { paths } from "@/components/admin/routes";
+import { fmtHold } from "@/components/admin/shared";
 import { Button, buttonClass } from "@/components/admin/ui";
 import { type Unit, barStyle, blockHref, blockStyle, blocks, occupies, openInModal, useCalBlocks } from "@/components/admin/calendar/shared";
 
@@ -91,7 +92,7 @@ export function DayAgenda({
                 {stay.status === "pending_deposit" ? (
                   <span className="flex w-fit items-center gap-1 rounded-[12px] bg-paper px-2.5 py-1 text-[12.5px] font-bold text-ink">
                     <ClockIcon size={13} />
-                    Sin confirmar · no aparta las fechas hasta el abono
+                    {`Sin confirmar · apartada hasta el ${fmtHold(stay.depositDueAt)}`}
                   </span>
                 ) : (
                   pendingOf(stay).total > 0 && (

@@ -6,9 +6,9 @@ import { BookingIcon, CalendarIcon, ClockIcon, CloseIcon, FileTextIcon, HomeIcon
 import { useLabelTip, useTip } from "@/components/ui/floating";
 import { StatusPill } from "@/components/ui/status-pill";
 import { paymentState, pendingOf } from "@/lib/admin-metrics";
-import { MS, STATUS, WD_MIN, addDays, cop, isISO, monthStart, parseISO, plural } from "@/lib/format";
+import { STATUS, addDays, cop, fmtDate, isISO, monthStart, nightsBetween, plural, timeAgo } from "@/lib/format";
 import { lastOfMonth, monthOptions } from "@/components/admin/calendar/shared";
-import { CHANNEL_NAME, isFromBooking, staysWithoutData } from "@/lib/booking";
+import { CHANNEL_NAME, isBookingStay, isFromBooking, staysWithoutData } from "@/lib/booking";
 import type { ChannelStay, Reservation, ReservationStatus } from "@/lib/types";
 import { BookingStayDialog, BookingStaysPending } from "@/components/admin/booking-stay";
 import { Combobox } from "@/components/ui/combobox";
@@ -23,9 +23,16 @@ import { useReservationActions } from "@/components/admin/reservation-detail";
 import { ACTION_ICON, ActionMenu, inMenu, type ActionKind } from "@/components/admin/action-menu";
 import { Badge, Button, EmptyState, IconButton, ModalPresence, Segmented, enter, iconButtonClass } from "@/components/admin/ui";
 import { Panel } from "@/components/admin/board";
+import { LIST_ROW, LIST_ROW_HOVER, LIST_ROW_LATEST, ListTable, RESERVATION_COLUMNS, rowClick } from "@/components/admin/list-table";
 
 // Más reciente primero; si dos se crearon a la vez (un grupo), desempata el código para que el orden no salte.
 const newestFirst = (a: Reservation, b: Reservation) => b.createdAt.localeCompare(a.createdAt) || b.code.localeCompare(a.code);
+
+// Fila de la lista: una reserva del panel o una de Booking que solo trae el iCal (cabaña y fechas, sin huésped).
+type Item = { kind: "res"; r: Reservation } | { kind: "stay"; s: ChannelStay };
+const itemKey = (x: Item) => (x.kind === "res" ? x.r.code : `booking:${x.s.id}`);
+const itemCheckIn = (x: Item) => (x.kind === "res" ? x.r.checkIn : x.s.checkIn);
+const itemCreated = (x: Item) => (x.kind === "res" ? x.r.createdAt : x.s.firstSeenAt);
 
 // Un solo filtro de estado: los estados de la reserva y dos vistas de trabajo (comprobantes por revisar, próximas llegadas).
 type View = "" | "comprobantes" | "proximas" | "booking-sin-datos" | ReservationStatus;
@@ -33,7 +40,7 @@ type Sort = "creada-desc" | "llegada-desc" | "llegada-asc" | "valor-desc";
 
 // Lista de reservas. Los filtros viven en la URL: al abrir una reserva y volver, la lista sigue igual.
 export function ReservationsView() {
-  const { data, today } = useAdmin();
+  const { data, today, cabinLabel } = useAdmin();
   const [q, setQ] = useParam("q", "");
   const [view, setView] = useParam<View>("estado", "");
   const [cabin, setCabin] = useParam("cabana", "");
@@ -57,28 +64,32 @@ export function ReservationsView() {
   const byStatus = (s: ReservationStatus) => data.reservations.filter((r) => r.status === s).length;
 
   const nq = norm(q.trim());
-  const list = data.reservations
-    .filter(
-      (r) =>
-        inView(r) &&
-        (!cabin || r.cabinTypeId === cabin) &&
-        (!from || r.checkIn >= from) &&
-        (!to || r.checkIn <= to) &&
-        (!nq || [r.code, r.guest.fullName, r.guest.email, r.guest.phone, r.guest.docNumber, r.externalRef ?? ""].some((v) => norm(v || "").includes(nq))),
-    )
-    .sort((a, b) =>
-      sort === "llegada-asc"
-        ? a.checkIn < b.checkIn
-          ? -1
-          : 1
-        : sort === "llegada-desc"
-          ? a.checkIn < b.checkIn
-            ? 1
-            : -1
-          : sort === "valor-desc"
-            ? b.quote.total - a.quote.total
-            : newestFirst(a, b),
-    );
+  const inRange = (cabinTypeId: string, checkIn: string) => (!cabin || cabinTypeId === cabin) && (!from || checkIn >= from) && (!to || checkIn <= to);
+  // Las de Booking sin datos salen con todas las reservas y en «Próximas llegadas»; no tienen estado del panel.
+  const booking = (data.channelStays ?? []).filter(isBookingStay);
+  const stays = booking.filter(
+    (s) =>
+      (!view || (view === "proximas" && s.checkIn >= today)) &&
+      inRange(s.cabinTypeId, s.checkIn) &&
+      (!nq || ["booking", s.summary, cabinLabel(s.cabinTypeId, s.unit)].some((v) => norm(v || "").includes(nq))),
+  );
+  const found = data.reservations.filter(
+    (r) =>
+      inView(r) &&
+      inRange(r.cabinTypeId, r.checkIn) &&
+      (!nq || [r.code, r.guest.fullName, r.guest.email, r.guest.phone, r.guest.docNumber, r.externalRef ?? ""].some((v) => norm(v || "").includes(nq))),
+  );
+  const list: Item[] = [...found.map((r) => ({ kind: "res" as const, r })), ...stays.map((s) => ({ kind: "stay" as const, s }))].sort((a, b) =>
+    sort === "llegada-asc"
+      ? itemCheckIn(a).localeCompare(itemCheckIn(b))
+      : sort === "llegada-desc"
+        ? itemCheckIn(b).localeCompare(itemCheckIn(a))
+        : sort === "valor-desc"
+          ? (b.kind === "res" ? b.r.quote.total : -1) - (a.kind === "res" ? a.r.quote.total : -1)
+          : a.kind === "res" && b.kind === "res"
+            ? newestFirst(a.r, b.r)
+            : itemCreated(b).localeCompare(itemCreated(a)) || itemKey(b).localeCompare(itemKey(a)),
+  );
   // El filtro de mes es un atajo del rango de llegada: muestra el mes solo si el rango lo cubre entero.
   const monthValue = from && to && from === monthStart(from) && to === lastOfMonth(from) ? from : "";
   const months = useMemo(() => monthOptions(today, from ?? today), [today, from]);
@@ -131,11 +142,13 @@ export function ReservationsView() {
           onChange={setView}
           className="w-full"
           options={[
-            { value: "" as View, label: "Todas", count: data.reservations.length },
+            { value: "" as View, label: "Todas", count: data.reservations.length + booking.length },
             {
               value: "proximas" as View,
               label: "Próximas llegadas",
-              count: data.reservations.filter((r) => ["pending_deposit", "confirmed", "rescheduled"].includes(r.status) && r.checkIn >= today).length,
+              count:
+                data.reservations.filter((r) => ["pending_deposit", "confirmed", "rescheduled"].includes(r.status) && r.checkIn >= today).length +
+                booking.filter((s) => s.checkIn >= today).length,
             },
             { value: "comprobantes" as View, label: "Comprobantes", count: proofCodes.size },
             ...(missing ? [{ value: "booking-sin-datos" as View, label: "Booking sin datos", count: missing }] : []),
@@ -242,18 +255,19 @@ export function ReservationsView() {
         <>
           <p className="text-[13px] text-ink-muted">
             {plural(list.length, "reserva", "reservas")}
-            {list.length > 0 && (
-              <>
-                {" · valor total "}
-                <strong className="font-semibold text-ink">{cop(list.reduce((s, r) => s + r.quote.total, 0))}</strong>
-              </>
-            )}
+            {" · valor total "}
+            <strong className="font-semibold text-ink">{cop(found.reduce((n, r) => n + r.quote.total, 0))}</strong>
+            {stays.length > 0 && ` · ${stays.length} de Booking sin datos (sin valor registrado)`}
           </p>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-            {paged.rows.map((r) => (
-              <Ticket key={r.code} r={r} latest={r.code === latest} proof={proofCodes.has(r.code)} />
-            ))}
-          </ul>
+          <ListTable columns={RESERVATION_COLUMNS}>
+            {paged.rows.map((x) =>
+              x.kind === "stay" ? (
+                <StayRow key={itemKey(x)} s={x.s} onOpen={() => setStaying(x.s)} />
+              ) : (
+                <Row key={itemKey(x)} r={x.r} latest={x.r.code === latest} proof={proofCodes.has(x.r.code)} />
+              ),
+            )}
+          </ListTable>
           <Paginator p={paged} noun="reservas" className="rounded-[18px] bg-paper px-4 py-3 ring-1 ring-line" />
         </>
       ) : (
@@ -270,74 +284,114 @@ export function ReservationsView() {
   );
 }
 
-// Reserva como un boleto: franja del color de su estado, código y canal, huésped, las fechas en grande con las noches,
-// el total y el pago; abajo, sus acciones.
-function Ticket({ r, latest, proof }: { r: Reservation; latest: boolean; proof: boolean }) {
-  const { cabinLabel, now } = useAdmin();
+// Una reserva por fila. La fila entera abre la reserva (el nombre es el enlace, para el teclado y para abrirla en otra
+// pestaña). En pantallas angostas la cabaña, las fechas y el total pasan a las primeras columnas, y las acciones quedan al
+// desplazar la tabla hacia la derecha.
+function Row({ r, latest, proof }: { r: Reservation; latest: boolean; proof: boolean }) {
+  const { cabinLabel, openReservation, now } = useAdmin();
   const x = rowOf(r, cabinLabel);
   const pay = paymentState(r);
-  const d = (iso: string) => {
-    const date = parseISO(iso);
-    return { day: date.getUTCDate(), month: MS[date.getUTCMonth()], wd: WD_MIN[date.getUTCDay()] };
-  };
-  const a = d(r.checkIn);
-  const b = d(r.checkOut);
   return (
-    <li className={`relative flex min-w-0 flex-col overflow-hidden rounded-[22px] bg-paper ring-1 ring-inset ${latest ? "ring-ink/30" : "ring-line"}`}>
-      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5" style={{ background: STATUS[r.status]?.bg }} />
-      <Link href={paths.reserva(r.code)} className="flex min-w-0 flex-col gap-3 p-5 pl-6 transition-colors hover:bg-panel/60">
-        <span className="flex items-start justify-between gap-2">
-          <span className="min-w-0">
-            <span className="flex items-center gap-2 text-[12px] font-semibold tracking-[.03em] text-ink-muted">
-              {x.code}
-              {latest && <Badge tone="info">Última</Badge>}
-              {r.source === "import" &&
-                (isFromBooking(r) ? (
-                  <span className="inline-flex items-center gap-1 font-medium">
-                    <BookingIcon size={12} />
-                    {CHANNEL_NAME}
-                  </span>
-                ) : (
-                  <span className="font-medium">{r.channel || "Importada"}</span>
-                ))}
-            </span>
-            <span className="mt-0.5 block truncate text-[15px] font-semibold text-ink">{x.name}</span>
-            <span className="block truncate text-[12px] text-ink-muted">{x.cabin}</span>
-            <span className="mt-0.5 block truncate text-[11.5px] text-ink-subtle">{createdShort(r, now)}</span>
-          </span>
-          <StatusPill status={r.status} size="sm" />
+    <tr onClick={rowClick(() => openReservation(r.code))} className={`${LIST_ROW} ${latest ? LIST_ROW_LATEST : LIST_ROW_HOVER}`}>
+      <td className="max-w-[260px] min-w-[170px] px-4 py-3">
+        <Link href={paths.reserva(r.code)} className="block truncate text-[14px] font-semibold text-ink hover:underline">
+          {x.name}
+        </Link>
+        <span className="mt-0.5 flex items-center gap-1.5 text-[12px] whitespace-nowrap text-ink-muted">
+          <span className="font-medium">{x.code}</span>
+          {r.source === "import" &&
+            (isFromBooking(r) ? (
+              <span className="inline-flex items-center gap-1">
+                <BookingIcon size={12} />
+                {CHANNEL_NAME}
+              </span>
+            ) : (
+              <span className="truncate">{r.channel || "Importada"}</span>
+            ))}
+          {latest && <Badge tone="info">Última</Badge>}
         </span>
-        {/* Fechas como en un boleto: llegada → salida, con las noches al centro. */}
-        <span className="flex items-center gap-2 rounded-[16px] bg-panel px-3.5 py-2.5 ring-1 ring-line ring-inset">
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[11px] text-ink-muted">{`Llega · ${a.wd}`}</span>
-            <span className="text-[18px] leading-tight font-semibold text-ink">{`${a.day} ${a.month}`}</span>
-          </span>
-          <span className="flex flex-none flex-col items-center px-1 text-[11px] text-ink-muted">
-            <span aria-hidden="true" className="block h-px w-10 bg-line-strong" />
-            <span className="mt-1">{x.nights}</span>
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col items-end">
-            <span className="text-[11px] text-ink-muted">{`Sale · ${b.wd}`}</span>
-            <span className="text-[18px] leading-tight font-semibold text-ink">{`${b.day} ${b.month}`}</span>
-          </span>
-        </span>
-        <span className="flex flex-wrap items-center justify-between gap-2">
-          {proof ? (
-            <Badge tone="info" icon={<FileTextIcon size={12} />}>
-              Comprobante por revisar
-            </Badge>
-          ) : (
-            <Badge tone={pay.tone}>{pay.label}</Badge>
-          )}
-          <span className="text-[17px] font-semibold tracking-[-0.02em] text-ink">{x.total}</span>
-        </span>
+        <span className="mt-0.5 block truncate text-[12px] text-ink-muted lg:hidden">{x.cabin}</span>
+        <span className="block text-[12px] whitespace-nowrap text-ink-muted md:hidden">{`${x.dates} · ${x.nights}`}</span>
         <SyncMark entity={`reservations:${r.code}`} />
-      </Link>
-      <div className="mt-auto border-t border-line px-3 py-2 pl-4">
+      </td>
+      <td className="hidden max-w-[200px] px-2.5 py-3 text-ink lg:table-cell">
+        <span className="block truncate">{x.cabin}</span>
+      </td>
+      <td className="hidden px-2.5 py-3 whitespace-nowrap md:table-cell">
+        <span className="block text-ink">{x.dates}</span>
+        <span className="block text-[12px] text-ink-muted">{x.nights}</span>
+      </td>
+      <td className="px-2.5 py-3 whitespace-nowrap">
+        <StatusPill status={r.status} size="sm" />
+        <span className="mt-1 block font-semibold text-ink tabular-nums sm:hidden">{x.total}</span>
+      </td>
+      <td className="hidden px-2.5 py-3 whitespace-nowrap sm:table-cell">
+        {proof ? (
+          <Badge tone="info" icon={<FileTextIcon size={12} />}>
+            Comprobante por revisar
+          </Badge>
+        ) : (
+          <Badge tone={pay.tone}>{pay.label}</Badge>
+        )}
+      </td>
+      <td className="hidden px-2.5 py-3 text-right font-semibold whitespace-nowrap text-ink tabular-nums sm:table-cell">{x.total}</td>
+      <td className="hidden px-2.5 py-3 text-[12px] whitespace-nowrap text-ink-muted 2xl:table-cell">{createdShort(r, now)}</td>
+      <td className="py-3 pr-4 pl-2">
         <RowActions r={r} />
-      </div>
-    </li>
+      </td>
+    </tr>
+  );
+}
+
+// Reserva de Booking sin los datos del huésped: lo que trae el iCal (cabaña, fechas y la nota de Booking). Al abrirla se
+// completan los datos y pasa a ser una reserva del panel.
+function StayRow({ s, onOpen }: { s: ChannelStay; onOpen: () => void }) {
+  const { cabinLabel, now } = useAdmin();
+  const cabin = cabinLabel(s.cabinTypeId, s.unit);
+  const dates = `${fmtDate(s.checkIn)} → ${fmtDate(s.checkOut)}`;
+  const nights = plural(nightsBetween(s.checkIn, s.checkOut), "noche", "noches");
+  const note = s.summary && !/^(closed|not available|cerrado)/i.test(s.summary) ? s.summary : "Faltan sus datos";
+  return (
+    <tr onClick={onOpen} className={`${LIST_ROW} ${LIST_ROW_HOVER}`}>
+      <td className="max-w-[260px] min-w-[170px] px-4 py-3">
+        <span className="block truncate text-[14px] font-semibold text-ink">Huésped de Booking</span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-[12px] whitespace-nowrap text-ink-muted">
+          <span className="inline-flex flex-none items-center gap-1 font-medium">
+            <BookingIcon size={12} />
+            {CHANNEL_NAME}
+          </span>
+          <span className="truncate">{note}</span>
+        </span>
+        <span className="mt-0.5 block truncate text-[12px] text-ink-muted lg:hidden">{cabin}</span>
+        <span className="block text-[12px] whitespace-nowrap text-ink-muted md:hidden">{`${dates} · ${nights}`}</span>
+      </td>
+      <td className="hidden max-w-[200px] px-2.5 py-3 text-ink lg:table-cell">
+        <span className="block truncate">{cabin}</span>
+      </td>
+      <td className="hidden px-2.5 py-3 whitespace-nowrap md:table-cell">
+        <span className="block text-ink">{dates}</span>
+        <span className="block text-[12px] text-ink-muted">{nights}</span>
+      </td>
+      <td className="px-2.5 py-3 whitespace-nowrap">
+        <Badge tone="info">Sin datos del huésped</Badge>
+      </td>
+      <td className="hidden px-2.5 py-3 whitespace-nowrap sm:table-cell">
+        <Badge>Se paga en Booking</Badge>
+      </td>
+      <td className="hidden px-2.5 py-3 text-right text-ink-muted sm:table-cell">—</td>
+      <td className="hidden px-2.5 py-3 text-[12px] whitespace-nowrap text-ink-muted 2xl:table-cell">{`Recibida ${timeAgo(s.firstSeenAt, now)} · Booking`}</td>
+      <td className="py-3 pr-4 pl-2 text-right">
+        <Button
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen();
+          }}
+        >
+          Completar datos
+        </Button>
+      </td>
+    </tr>
   );
 }
 
@@ -346,10 +400,13 @@ function ReservationStats({ onView }: { onView: (v: View) => void }) {
   const { data, today } = useAdmin();
   const tip = useTip();
   const R = data.reservations;
-  const arrivals = R.filter((r) => r.checkIn === today && ARRIVING.includes(r.status)).length;
+  // Las de Booking sin datos también llegan: cuentan en las llegadas de hoy y en las que vienen.
+  const booking = (data.channelStays ?? []).filter(isBookingStay);
+  const bookingToday = booking.filter((s) => s.checkIn === today).length;
+  const arrivals = R.filter((r) => r.checkIn === today && ARRIVING.includes(r.status)).length + bookingToday;
   const departures = R.filter((r) => r.checkOut === today && DEPARTING.includes(r.status)).length;
   const inHouse = R.filter((r) => r.status === "checked_in").length;
-  const upcoming = R.filter((r) => r.checkIn >= today && ARRIVING.includes(r.status));
+  const upcoming = [...R.filter((r) => r.checkIn >= today && ARRIVING.includes(r.status)), ...booking.filter((s) => s.checkIn >= today)];
   const week = addDays(today, 7);
   const thisWeek = upcoming.filter((r) => r.checkIn <= week).length;
   const unpaid = R.filter((r) => pendingOf(r).deposit > 0); // La misma cuenta de Pagos.
@@ -407,7 +464,12 @@ function ReservationStats({ onView }: { onView: (v: View) => void }) {
       </section>
       <div className="grid min-w-0 grid-cols-2 gap-4 xl:col-span-7">
         {[
-          { icon: <LoginIcon size={15} />, label: "Llegadas hoy", value: arrivals, hint: arrivals ? "por recibir" : "ninguna hoy" },
+          {
+            icon: <LoginIcon size={15} />,
+            label: "Llegadas hoy",
+            value: arrivals,
+            hint: arrivals ? (bookingToday ? `por recibir · ${bookingToday} de Booking` : "por recibir") : "ninguna hoy",
+          },
           {
             icon: <HomeIcon size={15} />,
             label: "En estadía",

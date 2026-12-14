@@ -25,6 +25,7 @@ export type CabinType = {
   units: number;
   unitLabels?: string[]; // número propio de cada unidad, por posición: ["9", "2"]. En blanco: la posición.
   unitNames?: string[]; // nombre propio de cada unidad, por posición: ["El Mirador", ""]. Con nombre, reemplaza a «Cabaña N».
+  unitsOffWeb?: number[]; // unidades (posición desde 1) que no se reservan por la web, solo desde el panel
   dayRates?: SeasonDayRate[]; // tarifa base por día de la semana (solo `weekdays`); vacío: la misma todos los días
   badge: string;
   descripcion: string;
@@ -318,7 +319,7 @@ export type NotificationKind =
   | "channel_moved" // cambió en el panel una reserva enlazada: falta hacer lo mismo en el extranet
   | "channel_cancelled" // Booking ya no tiene una noche enlazada a una reserva
   | "channel_sync_failed"
-  | "reservation_moved"; // sin abono: otra reserva pagó sus fechas y se corrió a las próximas libres
+  | "reservation_moved"; // sin abono: Booking ocupó sus fechas y se corrió a las próximas libres
 
 export type AdminNotification = {
   id: number;
@@ -504,6 +505,7 @@ export type CabinInput = {
   units: number;
   unitLabels?: string[];
   unitNames?: string[];
+  unitsOffWeb?: number[]; // sin el campo, se conservan las guardadas
   precioPareja: number;
   personaAdicional: number;
   activa: boolean;
@@ -540,8 +542,8 @@ export type AdminAction =
   | { code: string; action: "move"; cabinTypeId: string; unit: number }
   // Otras personas y otro valor total, mismas fechas y misma cabaña.
   | { code: string; action: "adjust"; adults: number; children: number; total: number }
-  // Plazo nuevo para pagar el abono: amplía (o reactiva, si venció) la retención de una reserva sin abono.
-  | { code: string; action: "extend_hold"; group?: boolean } // reactiva una vencida, sin plazo
+  // Otras 24 horas para pagar el abono: amplía la retención o, si venció, la reactiva si hay cabaña libre.
+  | { code: string; action: "extend_hold"; group?: boolean }
   | { code: string; action: "note"; text: string }
   // Corregir o completar los datos del huésped (p. ej. el documento de una reserva importada).
   | { code: string; action: "guest"; guest: Guest; companions?: Companion[] }

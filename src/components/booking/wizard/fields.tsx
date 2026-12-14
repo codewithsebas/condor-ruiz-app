@@ -49,10 +49,10 @@ export function Counter({
   onInc: () => void;
 }) {
   return (
-    <div className="clear-both flex items-center justify-between gap-3 border-b-2 border-dotted border-card-muted py-2.5">
+    <div className="clear-both flex items-center justify-between gap-3 border-b border-on-light/12 py-3">
       <div className="flex flex-col">
         <strong className="text-[.95rem]">{label}</strong>
-        <span className="text-[.8rem]">{sub}</span>
+        <span className="text-[.86rem] text-on-light-muted">{sub}</span>
       </div>
       <div className="flex items-center gap-2.5">
         <button
@@ -60,7 +60,7 @@ export function Counter({
           aria-label={`Quitar ${label.toLowerCase()}`}
           disabled={decDisabled}
           onClick={onDec}
-          className="btn-icon size-11 border-2 border-on-light disabled:opacity-35"
+          className="btn-icon size-11 border border-on-light/45 hover:bg-card-muted disabled:opacity-35"
         >
           <MinusIcon />
         </button>
@@ -72,7 +72,7 @@ export function Counter({
           aria-label={`Añadir ${label.toLowerCase()}`}
           disabled={incDisabled}
           onClick={onInc}
-          className="btn-icon size-11 border-2 border-on-light disabled:opacity-35"
+          className="btn-icon size-11 border border-on-light/45 hover:bg-card-muted disabled:opacity-35"
         >
           <PlusIcon />
         </button>

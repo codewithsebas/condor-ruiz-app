@@ -1,4 +1,4 @@
-import { cleanUnitLabels, cleanUnitNames, invalidUnitLabels, invalidUnitNames } from "@/lib/booking";
+import { cleanUnitLabels, cleanUnitNames, cleanUnitsOffWeb, invalidUnitLabels, invalidUnitNames } from "@/lib/booking";
 import { revalidatePath } from "next/cache";
 import type { NextRequest } from "next/server";
 import { ACTIVE_STATUSES, slugify } from "@/lib/booking";
@@ -39,6 +39,7 @@ function clean(b: CabinInput | null) {
     // Sin el campo (un panel abierto antes de existir) se conservan los guardados.
     ...(b.unitLabels !== undefined && { unit_labels: cleanUnitLabels(b.unitLabels, b.units) }),
     ...(b.unitNames !== undefined && { unit_names: cleanUnitNames(b.unitNames, b.units) }),
+    ...(b.unitsOffWeb !== undefined && { units_off_web: cleanUnitsOffWeb(b.unitsOffWeb, b.units) }),
     precio_pareja: b.precioPareja,
     persona_adicional: b.personaAdicional,
     activa: !!b.activa,

@@ -474,20 +474,22 @@ describe("reservas sin conexión", () => {
     expect((await engine.mutate("reservation.action", { code: made.code, action: "confirm", amount: 1 })).queued).toBe(true);
   });
 
-  it("sin abono no aparta: acepta más reservas que unidades, pero no confirma una sin cabaña libre; el servidor manda", async () => {
+  it("aparta desde que se crea: cada reserva en su cabaña y, sin cabañas libres, no deja crear otra", async () => {
     const srv = fakeServer();
     const { engine } = await start(srv, false);
-    const made: Reservation[] = [];
-    for (let i = 0; i < 3; i++) made.push((await engine.mutate<{ reservation: Reservation }>("reservation.create", input)).data!.reservation);
-    expect(made.every((r) => r.status === "pending_deposit")).toBe(true);
-    // Las dos unidades se confirman con un pago; la tercera ya no tiene cabaña libre.
-    expect((await engine.mutate("reservation.action", { code: made[0].code, action: "confirm", full: true })).queued).toBe(true);
-    expect((await engine.mutate("reservation.action", { code: made[1].code, action: "confirm", full: true })).queued).toBe(true);
-    const third = await engine.mutate("reservation.action", { code: made[2].code, action: "confirm", full: true });
-    expect(third.status).toBe(409);
+    const create = () => engine.mutate<{ reservation: Reservation }>("reservation.create", input);
+    const first = (await create()).data!.reservation;
+    const second = (await create()).data!.reservation;
+    expect([first.unit, second.unit]).toEqual([1, 2]);
+    expect(first.status).toBe("pending_deposit");
+    const third = await create();
+    expect([third.status, (third.data as { error?: string }).error]).toEqual([409, "DATES_UNAVAILABLE"]);
+    // Al confirmarse con un pago, cada una sigue en la suya.
+    expect((await engine.mutate("reservation.action", { code: second.code, action: "confirm", full: true })).queued).toBe(true);
+    expect(engine.data.reservations.find((r) => r.code === second.code)).toMatchObject({ unit: 2, status: "confirmed" });
+    // El servidor manda: si otra persona tomó esas noches mientras tanto, queda como conflicto.
     srv.state.respond = () => ({ status: 409, data: { error: "DATES_UNAVAILABLE" } });
     await engine.probe();
-    expect(engine.status.conflicts).toBe(3);
     expect(engine.list()[0].conflict?.code).toBe("DATES_UNAVAILABLE");
   });
 

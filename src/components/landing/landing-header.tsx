@@ -23,7 +23,54 @@ type Menu = "closed" | "open" | "closing";
 // Entrada en cascada de cada elemento del menú (después de que el círculo empieza a cubrir la pantalla).
 const item = (i: number): CSSProperties => ({ animationDelay: `${180 + i * 55}ms` });
 
+// Cuánto hay que desplazarse en un sentido para esconder o mostrar el encabezado (px): así no tiembla con movimientos mínimos.
+const HIDE_AFTER = 12;
+const SHOW_AFTER = 6;
+
+// Sección que se está viendo (para marcarla en el menú), si la página ya bajó (el encabezado pasa de transparente a claro)
+// y si se esconde: al bajar se va hacia arriba y al subir vuelve. Al comienzo de la página siempre está a la vista.
+function useScrollState() {
+  const [scrolled, setScrolled] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [active, setActive] = useState("");
+  useEffect(() => {
+    // `turn`: dónde cambió de sentido el desplazamiento. Se limita al alto de la página por el rebote de iOS.
+    const position = () => Math.max(0, Math.min(window.scrollY, document.documentElement.scrollHeight - window.innerHeight));
+    let last = position();
+    let turn = last;
+    let down = false;
+    const onScroll = () => {
+      const y = position();
+      setScrolled(y > 40);
+      if (y !== last && y > last !== down) {
+        down = y > last;
+        turn = last;
+      }
+      last = y;
+      if (y < 120) setHidden(false);
+      else if (down && y - turn > HIDE_AFTER) setHidden(true);
+      else if (!down && turn - y > SHOW_AFTER) setHidden(false);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => setActive((cur) => (e.isIntersecting ? e.target.id : cur === e.target.id ? "" : cur))),
+      { rootMargin: "-45% 0px -50% 0px" },
+    );
+    SECTIONS.forEach(([id]) => {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      io.disconnect();
+    };
+  }, []);
+  return { scrolled, hidden, active };
+}
+
 export function LandingHeader() {
+  const { scrolled, hidden, active } = useScrollState();
   const [menu, setMenu] = useState<Menu>("closed");
   const [origin, setOrigin] = useState<CSSProperties>({});
   const opener = useRef<HTMLButtonElement>(null);
@@ -85,45 +132,55 @@ export function LandingHeader() {
 
   return (
     <>
-      {/* Alto fijo (--header-h, definido en la portada): la portada ocupa exactamente el resto de la pantalla. */}
-      <header className="flex h-(--header-h,82px) items-center gap-4 gutter-1360">
-        <a href="#top" aria-label={`${c.name}, inicio`} className="flex min-h-11 min-w-0 items-center gap-3 text-on-dark no-underline">
-          <Brand circle={50} mark={38} snow wordSize="1.5rem" eyebrowSize=".66rem" />
-        </a>
-        <nav aria-label="Principal" className="ml-4 hidden gap-0.5 min-[1100px]:flex">
-          {SECTIONS.map(([id, label]) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              className="inline-flex min-h-11 items-center rounded-full px-3.5 text-[.93rem] font-semibold no-underline hover:bg-surface"
+      {/* Fijo: transparente sobre la foto de la portada y claro al bajar. Se esconde al bajar y vuelve al subir; con el teclado
+          dentro (focus-visible) siempre se ve. */}
+      <header
+        className={`fixed inset-x-0 top-0 z-50 transition-[translate,background-color,box-shadow,color] duration-[450ms,300ms,300ms,300ms] ease-[cubic-bezier(.22,.8,.24,1)] will-change-[translate] has-[:focus-visible]:translate-y-0 motion-reduce:transition-none ${hidden ? "-translate-y-[calc(100%+8px)]" : "translate-y-0"} ${
+          scrolled
+            ? `bg-card/95 text-on-light backdrop-blur ${hidden ? "" : "shadow-[0_1px_0_rgb(0_0_0/0.08),0_12px_30px_-22px_rgb(0_0_0/0.5)]"}`
+            : "text-white"
+        }`}
+      >
+        <div className={`flex items-center gap-5 gutter-1280 transition-[height] duration-300 ${scrolled ? "h-[68px]" : "h-[68px] min-[1100px]:h-[88px]"}`}>
+          <a href="#top" aria-label={`${c.name}, inicio`} className="flex min-h-11 min-w-0 items-center gap-3 no-underline">
+            <Brand circle={46} />
+          </a>
+          <nav aria-label="Principal" className="mx-auto hidden gap-1 min-[1100px]:flex">
+            {SECTIONS.map(([id, label]) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                aria-current={active === id ? "location" : undefined}
+                className={`relative inline-flex min-h-11 items-center px-3.5 text-[.94rem] font-semibold no-underline after:absolute after:inset-x-3.5 after:bottom-1.5 after:h-0.5 after:origin-left after:bg-highlight after:transition-transform after:duration-300 hover:after:scale-x-100 ${active === id ? "after:scale-x-100" : "after:scale-x-0"}`}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
+            <Link
+              href="/mi-reserva"
+              className="hidden min-h-11 items-center px-3 text-[.94rem] font-semibold no-underline hover:underline min-[1100px]:inline-flex"
             >
-              {label}
+              Mi reserva
+            </Link>
+            <a href="#reserva" className="btn btn-highlight hidden min-h-11 rounded-md px-6 text-[.94rem] font-bold min-[560px]:inline-flex">
+              Reservar
             </a>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-2">
-          <a
-            href={dirHref()}
-            target="_blank"
-            rel="noopener"
-            className="btn btn-cta hidden min-h-11 flex-none gap-2 pr-5 pl-3.5 text-[.9rem] font-bold whitespace-nowrap min-[860px]:inline-flex"
-          >
-            <PinIcon />
-            Cómo llegar
-          </a>
-          <a href={tel(phone1)} aria-label={`Llamar al ${phone1}`} className="btn-icon btn-cta size-12 min-[860px]:hidden">
-            <PhoneIcon />
-          </a>
-          <button
-            ref={opener}
-            type="button"
-            aria-label="Abrir menú"
-            aria-expanded={menu === "open"}
-            onClick={open}
-            className="btn-icon btn-cta size-12 border-0"
-          >
-            <MenuIcon />
-          </button>
+            <a href={tel(phone1)} aria-label={`Llamar al ${phone1}`} className="btn-icon size-11 border border-current/40 min-[860px]:hidden">
+              <PhoneIcon />
+            </a>
+            <button
+              ref={opener}
+              type="button"
+              aria-label="Abrir menú"
+              aria-expanded={menu === "open"}
+              onClick={open}
+              className="btn-icon size-11 border border-current/40 bg-transparent min-[1100px]:border-transparent"
+            >
+              <MenuIcon />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -172,6 +229,20 @@ export function LandingHeader() {
             <a href="#reserva" onClick={(e) => goTo(e, "reserva")} className="btn btn-card min-h-14">
               Reservar ahora
             </a>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Link href="/mi-reserva" className="btn min-h-14 border-2 border-on-dark/35 font-bold text-on-dark transition-colors hover:border-on-dark">
+                Mi reserva
+              </Link>
+              <a
+                href={dirHref()}
+                target="_blank"
+                rel="noopener"
+                className="btn min-h-14 gap-2 border-2 border-on-dark/35 font-bold text-on-dark transition-colors hover:border-on-dark"
+              >
+                <PinIcon />
+                Cómo llegar
+              </a>
+            </div>
             {/* Acceso del equipo: el panel pide iniciar sesión. */}
             <Link href="/admin" className="btn min-h-14 gap-2 border-2 border-on-dark/35 font-bold text-on-dark transition-colors hover:border-on-dark">
               <LoginIcon size={18} />

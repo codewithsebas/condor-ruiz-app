@@ -6,7 +6,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BrandName, Logo } from "@/components/brand/logo";
-import { CondorAlado } from "@/components/brand/condor-alado";
 import { Marca } from "@/components/brand/marca";
 import { CloseIcon, InfoIcon, MenuIcon, RefreshIcon, SearchIcon, SettingsIcon, WarningIcon } from "@/components/ui/icons";
 import { useSite } from "@/components/site/site-provider";
@@ -438,24 +437,14 @@ function Sidebar({ current, badges, role, mini }: { current: ModuleId | null; ba
       className="sticky top-0 z-40 hidden h-dvh w-(--admin-sidebar) flex-none p-3 transition-[width] duration-200 motion-reduce:transition-none lg:block"
     >
       <div data-tip-edge className="relative flex h-full flex-col text-ink">
-        {/* Abierta: el cóndor a todo el ancho y debajo el nombre «Cabañas / EL CÓNDOR DEL RUIZ». Contraída: los dos, pequeños y centrados. */}
+        {/* Solo el nombre «Cabañas / EL CÓNDOR DEL RUIZ», del ancho del contenido del menú (de los iconos al borde derecho); con la barra contraída, pequeño. */}
         <Link
           href={paths.dashboard}
           aria-label={`${config.name}: ir al dashboard`}
           {...(mini ? tip(() => <NavTip label="Ir al dashboard" />, SIDE_TIP) : {})}
-          className={`flex min-w-0 items-center rounded-[20px] pt-3 pb-6 ${mini ? "justify-center px-0" : "px-3.5"}`}
+          className={`flex min-w-0 items-center justify-center rounded-[20px] pt-3 pb-6 ${mini ? "px-0" : "px-[18px]"}`}
         >
-          {mini ? (
-            <span className="flex flex-col items-center gap-1.5">
-              <CondorAlado width={64} />
-              <Marca parte="nombre" width={62} />
-            </span>
-          ) : (
-            <span className="flex flex-col items-center gap-4">
-              <CondorAlado width={196} />
-              <Marca parte="nombre" width={150} />
-            </span>
-          )}
+          <Marca parte="nombre" width={mini ? 62 : 192} />
         </Link>
         <div className={`nav-fade no-scrollbar flex-1 overflow-y-auto pb-4 ${mini ? "px-0" : "px-1"}`}>
           <NavList current={current} badges={badges} role={role} mini={mini} />
@@ -875,7 +864,7 @@ function Panel({
             {/* Con una barra de guardado (fija al pie), el final de la página deja libre su alto para no quedar tapado. */}
             <main
               ref={mainRef}
-              className="admin-surface flex w-full min-w-0 flex-1 flex-col gap-6 px-4 pt-3 pb-6 lg:px-6 lg:pt-3 [.admin-root:has([data-savebar])_&]:pb-[calc(var(--savebar-h,64px)+24px)]"
+              className="admin-surface flex w-full min-w-0 flex-1 flex-col gap-6 px-4 pt-1 pb-6 lg:px-6 [.admin-root:has([data-savebar])_&]:pb-[calc(var(--savebar-h,64px)+24px)]"
             >
               {loadError && (
                 <Callout tone="warning" role="alert">
@@ -905,9 +894,9 @@ function Panel({
                 className="m-0 mr-auto h-dvh max-h-none w-[min(300px,86vw)] rounded-r-[28px] bg-canvas! p-0 lg:hidden"
               >
                 <div className="flex h-full flex-col text-ink">
-                  <div className="flex items-center justify-between gap-2 px-5 pt-5 pb-5">
+                  <div className="flex items-center justify-between gap-2 pt-5 pr-5 pb-5 pl-[26px]">
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <CondorAlado width={170} />
+                      <Marca parte="nombre" width={170} />
                     </span>
                     <h2 id="mn-title" className="sr-only">
                       Menú del panel

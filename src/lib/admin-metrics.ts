@@ -1,7 +1,7 @@
 // Cálculos del panel (clientes y finanzas) sobre los datos ya cargados. Funciones puras: sin red ni estado.
-import { ACTIVE_STATUSES, BLOCKING_STATUSES } from "@/lib/booking";
+import { ACTIVE_STATUSES, BLOCKING_STATUSES, channelBlocks, isBookingStay } from "@/lib/booking";
 import { MS, addDays, dateOf, nightsBetween, parseISO } from "@/lib/format";
-import type { Block, CabinType, ClientProfile, PaymentRecord, Reservation, ReservationStatus } from "@/lib/types";
+import type { Block, CabinType, ChannelStay, ClientProfile, PaymentRecord, Reservation, ReservationStatus } from "@/lib/types";
 
 // Reservas que se concretaron (el abono se pagó).
 const SECURED: ReservationStatus[] = ["confirmed", "rescheduled", "checked_in", "completed"];
@@ -168,6 +168,7 @@ export function finance(
   range: Range,
   cabinId = "",
   records: Map<string, PaymentRecord[]> = new Map(),
+  channelStays: ChannelStay[] = [],
 ) {
   const rs = cabinId ? reservations.filter((r) => r.cabinTypeId === cabinId) : reservations;
   const payments = rs.flatMap((r) => paymentsOf(r, records.get(r.code))).filter((p) => inRange(p.date, range));
@@ -195,13 +196,22 @@ export function finance(
   // vez por noche, aunque haya registros que se crucen (p. ej. reservas importadas ya finalizadas).
   const cabs = cabins.filter((c) => !cabinId || c.id === cabinId);
   const capacity = cabs.reduce((s, c) => s + c.units, 0) * daysIn(range);
-  const blocked = blocks.filter((b) => !cabinId || b.cabinTypeId === cabinId).reduce((s, b) => s + overlapNights(b.from, addDays(b.to, 1), range), 0);
+  // Los cierres largos de Booking son bloqueos; sus estadías sin los datos del huésped, noches ocupadas (como en el calendario).
+  const closures = channelBlocks(channelStays.filter((s) => !isBookingStay(s)));
+  const blocked = [...blocks, ...closures]
+    .filter((b) => !cabinId || b.cabinTypeId === cabinId)
+    .reduce((s, b) => s + overlapNights(b.from, addDays(b.to, 1), range), 0);
   const available = Math.max(0, capacity - blocked);
   const taken = new Set<string>();
   const end = addDays(range.to, 1);
   for (const r of rs) {
     if (![...ACTIVE_STATUSES, "completed"].includes(r.status)) continue;
     for (let d = r.checkIn > range.from ? r.checkIn : range.from; d < r.checkOut && d < end; d = addDays(d, 1)) taken.add(`${r.cabinTypeId}:${r.unit}:${d}`);
+  }
+  const withData = Math.min(taken.size, available); // de reservas del panel: las únicas con valor registrado
+  for (const s of channelStays) {
+    if (!isBookingStay(s) || (cabinId && s.cabinTypeId !== cabinId)) continue;
+    for (let d = s.checkIn > range.from ? s.checkIn : range.from; d < s.checkOut && d < end; d = addDays(d, 1)) taken.add(`${s.cabinTypeId}:${s.unit}:${d}`);
   }
   const occupied = Math.min(taken.size, available);
 
@@ -218,6 +228,7 @@ export function finance(
     ticket: confirmed.length ? Math.round(confirmed.reduce((s, r) => s + r.quote.total, 0) / confirmed.length) : 0,
     occupancy: available ? occupied / available : 0,
     occupied,
+    withData,
     available,
     buckets,
     byCabin,

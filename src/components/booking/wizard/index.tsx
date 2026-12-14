@@ -10,7 +10,7 @@ import { config, isMockApi, type CabinTypeId } from "@/lib/config";
 import { addDays, cop, fmtDate, fmtLong, isISO, monthStart, nightsBetween, plural, todayISO, wa } from "@/lib/format";
 import { saveLastReservation } from "@/lib/client/last-reservation";
 import type { Availability, CabinType, DocType, FieldErrors, PublicReservation, ReservationInput } from "@/lib/types";
-import { GiftIcon, PawIcon, WhatsAppIcon } from "@/components/ui/icons";
+import { GiftIcon, PawIcon, UsersIcon, WhatsAppIcon } from "@/components/ui/icons";
 import { PhotoSlot } from "@/components/site/photo-slot";
 import { RangeCalendar } from "@/components/booking/range-calendar";
 import { CheckOption, ToggleCard } from "@/components/ui/choice";
@@ -73,9 +73,10 @@ const loadHcaptcha = () =>
     document.head.appendChild(s);
   }));
 
-const stepTitle = "display text-[clamp(1.4rem,3vw,1.8rem)] leading-tight";
-const backBtn = "btn btn-outline-dark min-h-[52px] px-[22px] font-bold";
-const nextBtn = "btn btn-card min-h-14 px-[30px] disabled:opacity-50";
+const stepTitle = "font-title text-[clamp(1.6rem,3vw,2.1rem)] leading-tight";
+const backBtn = "btn btn-outline-dark min-h-14 px-[22px]";
+const nextBtn = "btn btn-highlight min-h-14 px-[30px] disabled:cursor-not-allowed disabled:opacity-50";
+const microLabel = "text-[.84rem] font-semibold text-on-light-muted"; // rótulo pequeño sobre un valor
 
 // El borrador vive en sessionStorage: el formulario se arma solo en el navegador para leerlo desde el primer render.
 const noop = () => () => {};
@@ -607,39 +608,46 @@ function Wizard() {
   };
 
   return (
-    <main className="gutter-1240 pt-4 pb-16">
-      <h1 className="display mb-5 text-[clamp(1.9rem,4vw,2.8rem)] leading-[1.1]">
-        <span>Reserva tu cabaña</span> <span className="text-accent">en 4 pasos</span>
-      </h1>
+    <main className="gutter-1180 pt-[clamp(28px,5vw,56px)] pb-16">
+      <header className="flex flex-col items-center gap-3 text-center">
+        <p className="overline-label">Murillo, Tolima</p>
+        <h1 className="font-title text-[clamp(2.1rem,4.6vw,3.25rem)] leading-[1.1]">Reserva tu cabaña</h1>
+        <span aria-hidden="true" className="h-0.5 w-14 bg-highlight" />
+      </header>
 
-      <nav aria-label="Progreso de la reserva" className="mb-6">
-        <ol className="grid grid-cols-4 gap-2">
+      {/* Progreso: círculos unidos por una línea que se llena al avanzar. Los pasos hechos se pueden volver a abrir. */}
+      <nav aria-label="Progreso de la reserva" className="mx-auto my-[clamp(24px,4vw,44px)] max-w-[860px]">
+        <ol className="grid grid-cols-4">
           {STEPS.map((label, i) => {
             const n = i + 1;
             const done = n < step;
             const cur = n === step;
             return (
-              <li key={label} className="flex flex-col gap-2">
-                <span aria-hidden="true" className={`h-1.5 rounded-full ${n <= step ? "bg-accent" : "bg-on-dark/20"}`} />
+              <li key={label} className="relative flex justify-center">
+                {i > 0 && (
+                  <span aria-hidden="true" className="absolute top-[22px] right-[calc(50%+30px)] left-[calc(-50%+30px)] h-0.5 bg-on-light/15">
+                    <span className={`block h-full origin-left bg-highlight transition-transform duration-500 ${n <= step ? "" : "scale-x-0"}`} />
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => done && !submitting && setStep(n)}
                   disabled={!done}
                   aria-current={cur ? "step" : undefined}
-                  className={`flex min-h-11 items-center gap-2.5 text-left text-on-dark disabled:cursor-default ${n > step ? "opacity-60" : ""}`}
+                  className="group flex min-h-11 flex-col items-center gap-2 px-1 text-center disabled:cursor-default"
                 >
                   <span
-                    className={`grid size-8 flex-none place-items-center rounded-full text-[.85rem] font-extrabold ${cur ? "bg-card text-on-light" : done ? "bg-accent text-on-light" : "border-2 border-on-dark/40 text-on-dark"}`}
+                    className={`grid size-11 flex-none place-items-center rounded-full border text-[1rem] font-bold transition-colors duration-300 ${cur ? "border-highlight bg-highlight text-on-light" : done ? "border-cta bg-cta text-cta-text group-hover:bg-cta/85" : "border-on-light/30 bg-card text-on-light-muted"}`}
                   >
                     {done ? "✓" : n}
                   </span>
-                  <span className={`text-[.88rem] leading-[1.2] font-bold ${cur ? "max-sm:hidden" : "max-[899px]:hidden"}`}>{label}</span>
+                  <span className={`text-[.92rem] leading-tight max-sm:sr-only ${cur ? "font-bold" : "font-medium text-on-light-muted"}`}>{label}</span>
                 </button>
               </li>
             );
           })}
         </ol>
-        <p aria-live="polite" className="mt-2.5 text-[.85rem] font-semibold">
+        <p aria-live="polite" className="mt-3 text-center text-[.95rem] font-semibold sm:sr-only">
           Paso {step} de 4: {STEPS[step - 1]}
         </p>
       </nav>
@@ -681,7 +689,7 @@ function Wizard() {
           {step === 1 && (
             <section aria-labelledby="step-title" className="flex flex-col gap-5">
               <h2 id="step-title" tabIndex={-1} className={stepTitle}>
-                1 · Fechas y huéspedes
+                ¿Cuándo vienes y con quién?
               </h2>
               {/* Un solo formulario: fechas a la izquierda, huéspedes a la derecha y la acción al pie, con el resultado de la consulta. */}
               <div className="flex flex-col rounded-lg bg-card text-on-light">
@@ -698,9 +706,9 @@ function Wizard() {
                             disabled={pk === "out" && !ci}
                             aria-pressed={on}
                             onClick={() => setPick(pk)}
-                            className={`flex min-h-[64px] min-w-0 flex-col justify-center gap-0.5 rounded-md border-2 px-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${on ? "border-on-light" : "border-card-muted enabled:hover:border-on-light/45"}`}
+                            className={`flex min-h-[64px] min-w-0 flex-col justify-center gap-0.5 rounded-sm border px-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${on ? "border-highlight bg-card-muted/50 shadow-[inset_0_0_0_1px_var(--color-highlight)]" : "border-on-light/22 enabled:hover:border-on-light/50"}`}
                           >
-                            <span className="text-[.72rem] font-extrabold tracking-[.06em] uppercase">{pk === "in" ? "Llegada" : "Salida"}</span>
+                            <span className={microLabel}>{pk === "in" ? "Llegada" : "Salida"}</span>
                             <span className={`truncate text-[1rem] font-bold ${value ? "" : "opacity-60"}`}>
                               {value ? (
                                 <>
@@ -770,10 +778,10 @@ function Wizard() {
                   <div
                     role="group"
                     aria-labelledby="guests-title"
-                    className="flex min-w-0 flex-col gap-3 border-t-2 border-dotted border-card-muted p-4 sm:p-5 md:border-t-0 md:border-l-2"
+                    className="flex min-w-0 flex-col gap-3 border-t border-on-light/12 p-4 sm:p-5 md:border-t-0 md:border-l"
                   >
                     <div className="flex min-h-[64px] flex-col justify-center">
-                      <h3 id="guests-title" className="text-[.72rem] font-extrabold tracking-[.06em] uppercase">
+                      <h3 id="guests-title" className={microLabel}>
                         Huéspedes
                       </h3>
                       <p className="text-[1rem] font-bold">{`${plural(adults, "adulto", "adultos")}${children ? ` · ${plural(children, "niño", "niños")}` : ""}`}</p>
@@ -819,9 +827,9 @@ function Wizard() {
                 </div>
 
                 {/* Acción del paso: siempre visible (fija al pie en el celular) y con el resultado de la consulta al lado. */}
-                <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 rounded-b-lg border-t-2 border-dotted border-card-muted bg-card px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-14px_24px_-20px_rgb(0_0_0/0.5)] sm:px-5 sm:py-4">
+                <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 rounded-b-lg border-t border-on-light/12 bg-card px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-14px_24px_-20px_rgb(0_0_0/0.5)] sm:px-5 sm:py-4">
                   <div aria-live="polite" className="min-w-0">
-                    <p className="text-[.74rem] font-extrabold tracking-[.06em] uppercase opacity-80 max-sm:hidden">
+                    <p className={`${microLabel} max-sm:hidden`}>
                       {ci && co ? `${fmtDate(ci)} → ${fmtDate(co)} · ${nTxt(nights)} · ${guestsTxt}` : "Tu búsqueda"}
                     </p>
                     <p className={`text-[.92rem] leading-snug font-bold sm:text-[1.02rem] ${searchTone === "bad" ? "text-error" : ""}`}>{searchText}</p>
@@ -831,9 +839,9 @@ function Wizard() {
                     onClick={toStep2}
                     disabled={!(ci && co) || searchTone === "bad"}
                     aria-busy={waiting || undefined}
-                    className="btn btn-cta min-h-[52px] flex-none px-5 transition-[background-color,opacity] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-14 sm:px-7"
+                    className="btn btn-highlight min-h-[52px] flex-none px-5 transition-[background-color,opacity] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-14 sm:px-7"
                   >
-                    {waiting && <span aria-hidden="true" className="size-5 animate-spin-fast rounded-full border-3 border-cta-text border-r-transparent" />}
+                    {waiting && <span aria-hidden="true" className="size-5 animate-spin-fast rounded-full border-3 border-on-light border-r-transparent" />}
                     {waiting ? (
                       "Consultando…"
                     ) : availError ? (
@@ -853,16 +861,16 @@ function Wizard() {
           {step === 2 && (
             <section aria-labelledby="step-title" className="flex flex-col gap-5">
               <h2 id="step-title" tabIndex={-1} className={stepTitle}>
-                2 · Elige tu cabaña
+                Elige tu cabaña
               </h2>
               {availLoading && (
                 <div role="status" aria-label="Consultando disponibilidad" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-4">
                   {[0, 1].map((k) => (
                     <div key={k} className="flex flex-col gap-3 rounded-lg bg-card p-3.5">
-                      <span className="skeleton aspect-video rounded-md" />
+                      <span className="skeleton aspect-4/3 rounded-md" />
                       <span className="skeleton h-7 w-[70%] rounded-sm" />
                       <span className="skeleton h-4 w-[90%] rounded-sm" />
-                      <span className="skeleton h-[52px] w-[45%] rounded-full" />
+                      <span className="skeleton h-[52px] w-[45%] rounded-sm" />
                     </div>
                   ))}
                 </div>
@@ -902,9 +910,9 @@ function Wizard() {
                       return (
                         <article
                           key={op.cabinTypeId}
-                          className={`flex flex-col gap-3 rounded-lg bg-card p-3.5 text-on-light ${sel ? "shadow-[0_0_0_3px_var(--color-highlight)]" : ""} ${op.available ? "" : "opacity-70"}`}
+                          className={`flex flex-col overflow-hidden rounded-lg bg-card text-on-light transition-shadow duration-200 ${sel ? "shadow-[0_0_0_3px_var(--color-highlight)]" : ""} ${op.available ? "" : "opacity-70"}`}
                         >
-                          <div className="relative aspect-video overflow-hidden rounded-md bg-card-muted">
+                          <div className="relative aspect-4/3 overflow-hidden bg-card-muted">
                             <PhotoSlot
                               src={cab?.photos[0]}
                               alt={name}
@@ -912,25 +920,33 @@ function Wizard() {
                               sizes="(min-width: 900px) 400px, 100vw"
                             />
                             {cab?.badge && (
-                              <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-highlight px-3 py-1.5 text-[.78rem] font-extrabold">
+                              <span className="pointer-events-none absolute bottom-4 left-4 rounded-sm bg-highlight px-3 py-1.5 text-[.82rem] font-bold">
                                 {cab.badge}
                               </span>
                             )}
+                            {ty && (
+                              <span className="pointer-events-none absolute top-4 right-4 flex items-center gap-1.5 rounded-sm bg-black/55 px-3 py-2 text-[.88rem] font-bold text-white backdrop-blur-sm">
+                                <UsersIcon size={16} />
+                                <span className="sr-only">Máximo </span>
+                                {ty.maxPersonas}
+                                <span className="sr-only"> personas</span>
+                              </span>
+                            )}
                           </div>
-                          <div className="flex flex-col gap-1.5 px-1.5 pb-1.5">
-                            <h3 className="display text-[1.3rem] leading-snug">{name}</h3>
-                            <p className="text-[.88rem]">
+                          <div className="flex flex-1 flex-col gap-1.5 p-5">
+                            <h3 className="font-title text-[1.6rem] leading-tight">{name}</h3>
+                            <p className="text-[.92rem] text-on-light-muted">
                               {ty && personSteps(ty.preciosPersonas).length
-                                ? `${personRatesText(ty.preciosPersonas!)} · Máximo ${ty.maxPersonas} personas`
-                                : `${cop(ty?.precioPareja)} la noche para 2 personas · Persona adicional ${cop(ty?.personaAdicional)} · Máximo ${ty?.maxPersonas} personas`}
+                                ? `${personRatesText(ty.preciosPersonas!)}`
+                                : `${cop(ty?.precioPareja)} la noche para 2 personas · Persona adicional ${cop(ty?.personaAdicional)}`}
                             </p>
                             {op.available ? (
                               <>
-                                <p className="text-[.85rem] font-bold">
+                                <p className="text-[.9rem] font-semibold">
                                   {op.unitsLeft === 1 ? "Queda 1 cabaña de este tipo" : `Quedan ${op.unitsLeft} cabañas de este tipo`}
                                 </p>
-                                <p className="mt-1.5 flex flex-wrap items-baseline gap-2">
-                                  <strong className="display text-[1.5rem] leading-none">{cop(op.quote.total)}</strong>
+                                <p className="mt-auto flex flex-wrap items-baseline gap-2 border-t border-on-light/10 pt-4">
+                                  <strong className="text-[1.5rem] leading-none font-bold tabular-nums">{cop(op.quote.total)}</strong>
                                   <span className="text-[.85rem] font-semibold">{`por ${nTxt(avail.nights)} · ${guestsTxt}`}</span>
                                 </p>
                                 <button
@@ -938,9 +954,9 @@ function Wizard() {
                                   role="radio"
                                   aria-checked={sel}
                                   onClick={() => setType(op.cabinTypeId)}
-                                  className={`btn mt-1.5 min-h-12 self-start px-6 ${sel ? "btn-cta" : "btn-card"}`}
+                                  className={`btn mt-3 min-h-12 px-6 ${sel ? "btn-highlight" : "btn-cta"}`}
                                 >
-                                  {sel ? "Seleccionado ✓" : "Elegir esta cabaña"}
+                                  {sel ? "Elegida ✓" : "Elegir esta cabaña"}
                                 </button>
                               </>
                             ) : (
@@ -997,7 +1013,7 @@ function Wizard() {
           {step === 3 && (
             <section aria-labelledby="step-title" className="flex flex-col gap-5">
               <h2 id="step-title" tabIndex={-1} className={stepTitle}>
-                3 · Tus datos
+                Tus datos
               </h2>
               {showErrSummary && errKeys.length > 0 && (
                 <div
@@ -1293,7 +1309,7 @@ function Wizard() {
           {step === 4 && (
             <section aria-labelledby="step-title" className="flex flex-col gap-5">
               <h2 id="step-title" tabIndex={-1} className={stepTitle}>
-                4 · Revisa y paga
+                Revisa y paga
               </h2>
               <div className="flex flex-col gap-[18px] rounded-lg bg-card p-[clamp(18px,3vw,32px)] text-on-light">
                 <h3 className="text-[1.05rem] font-extrabold">
@@ -1326,7 +1342,7 @@ function Wizard() {
                     </div>
                   ))}
                   <dt className="dotted-top pt-2.5 font-extrabold">Total</dt>
-                  <dd className="dotted-top display pt-2.5 text-right text-[2rem] leading-none">{cop(q?.total)}</dd>
+                  <dd className="dotted-top pt-2.5 text-right text-[1.7rem] leading-none font-bold tabular-nums">{cop(q?.total)}</dd>
                 </dl>
                 <p className="text-[.92rem] font-semibold">
                   {`Abono para confirmar (${c.depositPct} %): ${cop(q?.deposit)}. Lo que pagues para confirmar no es reembolsable.`}
@@ -1348,7 +1364,7 @@ function Wizard() {
                     { k: "Solicitudes", v: f.specialRequests || "Ninguna" },
                   ].map((r) => (
                     <div key={r.k}>
-                      <span className="block text-[.72rem] font-extrabold tracking-[.06em] uppercase">{r.k}</span>
+                      <span className={`block ${microLabel}`}>{r.k}</span>
                       <span className="font-semibold break-words">{r.v}</span>
                     </div>
                   ))}
@@ -1406,7 +1422,7 @@ function Wizard() {
                 )}
               </div>
               <p className="rounded-lg bg-surface px-5 py-4 text-[.92rem] font-semibold">
-                {`Al enviar, registramos tu reserva. Tus fechas se aseguran cuando recibamos el abono por transferencia: envíanos el comprobante y la confirmamos. Si alguien paga esas fechas antes, te movemos a las próximas libres con el mismo valor.`}
+                {`Al enviar, apartamos tu cabaña durante 24 horas (como máximo, hasta el final de tu día de llegada). Paga el abono en ese plazo y envíanos el comprobante para confirmarla; si no, la cabaña queda libre.`}
               </p>
               <div className="flex flex-wrap justify-between gap-3">
                 <button type="button" onClick={back} disabled={submitting} className={backBtn}>
@@ -1427,30 +1443,27 @@ function Wizard() {
           )}
         </div>
 
-        <aside
-          aria-label="Resumen de tu reserva"
-          className="sticky top-4 hidden flex-[0_0_340px] flex-col gap-3.5 rounded-lg bg-surface p-[22px] min-[900px]:flex"
-        >
-          <h2 className="display text-[1.35rem] leading-none">Tu reserva</h2>
+        <aside aria-label="Resumen de tu reserva" className="sticky top-6 hidden flex-[0_0_330px] flex-col gap-4 rounded-lg bg-card p-6 min-[900px]:flex">
+          <h2 className="border-b border-on-light/12 pb-4 font-title text-[1.6rem] leading-none">Tu reserva</h2>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-2 text-[.92rem]">
             {sumRows.map((r) => (
               <div key={r.k} className="contents">
-                <dt className="font-semibold opacity-85">{r.k}</dt>
+                <dt className="text-on-light-muted">{r.k}</dt>
                 <dd className="text-right font-bold">{r.v}</dd>
               </div>
             ))}
           </dl>
-          <div className="flex flex-col gap-1 border-t-2 border-dotted border-on-dark/30 pt-3.5">
-            <span className="eyebrow">Total</span>
-            <strong className="display text-[1.9rem] leading-none">{sumTotal}</strong>
+          <div className="flex flex-col gap-1 border-t border-on-light/12 pt-4">
+            <span className={microLabel}>Total</span>
+            <strong className="text-[1.8rem] leading-tight font-bold tabular-nums">{sumTotal}</strong>
             <span className="text-[.86rem]">{depositLine}</span>
           </div>
-          <p className="text-[.8rem] text-on-dark-muted">{`Tus fechas se aseguran cuando recibimos el abono del ${c.depositPct} % o el total. La reserva se confirma con ese pago.`}</p>
+          <p className="text-[.8rem] text-on-dark-muted">{`Al reservar apartamos tu cabaña 24 horas. La reserva se confirma cuando recibimos el abono del ${c.depositPct} % o el total.`}</p>
         </aside>
       </div>
 
       <div
-        className={`fixed inset-x-0 bottom-0 z-60 rounded-t-lg bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] shadow-[0_-12px_30px_-12px_rgb(0_0_0/0.5)] min-[900px]:hidden ${step === 1 ? "hidden" : ""}`}
+        className={`fixed inset-x-0 bottom-0 z-60 rounded-t-lg bg-card px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] shadow-[0_-12px_30px_-12px_rgb(0_0_0/0.5)] min-[900px]:hidden ${step === 1 ? "hidden" : ""}`}
       >
         {sumOpen && (
           <div id="sum-panel" className="max-h-[50vh] overflow-auto px-1 pt-1.5 pb-3.5">
@@ -1467,8 +1480,8 @@ function Wizard() {
         )}
         <div className="flex items-center justify-between gap-3">
           <div className="flex flex-col leading-[1.1]">
-            <span className="text-[.72rem] font-extrabold tracking-[.06em] uppercase">Total</span>
-            <strong className="display text-[1.5rem]">{sumTotal}</strong>
+            <span className={microLabel}>Total</span>
+            <strong className="text-[1.35rem] font-bold tabular-nums">{sumTotal}</strong>
           </div>
           <button
             type="button"
@@ -1491,7 +1504,7 @@ function Wizard() {
             aria-describedby="m409-desc"
             className="flex w-full max-w-[440px] flex-col gap-3.5 rounded-lg bg-card p-7 text-on-light shadow-card"
           >
-            <h2 id="m409-title" className="display text-[1.5rem] leading-tight">
+            <h2 id="m409-title" className="font-title text-[1.6rem] leading-tight">
               Estas fechas se acaban de ocupar
             </h2>
             <p id="m409-desc">Otra persona reservó mientras completabas tus datos. Tus datos se conservan: elige nuevas fechas y continúa.</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
   AlertIcon,
@@ -29,7 +30,19 @@ import { Combobox } from "@/components/ui/combobox";
 import { useLabelTip } from "@/components/ui/floating";
 import { useAdmin, useParam } from "@/components/admin/context";
 import { Paginator, usePaged } from "@/components/admin/paginator";
-import { ListSearch } from "@/components/admin/list-table";
+import {
+  CELL,
+  CELL_FIRST,
+  CELL_LAST,
+  CELL_SUB,
+  LIST_ROW,
+  LIST_ROW_HOVER,
+  LIST_ROW_LATEST,
+  ListSearch,
+  ListTable,
+  clientColumns,
+  rowClick,
+} from "@/components/admin/list-table";
 import { Panel, SummaryStrip } from "@/components/admin/board";
 import { EmailComposer, hasEmail } from "@/components/admin/email-composer";
 import { Facts } from "@/components/admin/reservation-detail";
@@ -68,6 +81,7 @@ const lastActivity = (c: ClientSummary) => c.reservations.reduce((m, r) => (r.cr
 /* ───────────── Listado ───────────── */
 
 export function ClientList() {
+  const router = useRouter();
   const { data } = useAdmin();
   const money = can(data.me.role, "finance");
   const clients = useClients();
@@ -294,50 +308,58 @@ export function ClientList() {
 
       {list.length ? (
         <>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <ListTable columns={clientColumns(money)}>
             {paged.rows.map((c) => (
-              <li
+              <tr
                 key={c.key}
-                className={`flex min-w-0 flex-col rounded-[22px] bg-paper ring-1 ring-inset ${c.flagged || c.incidents > 0 ? "ring-error/35" : c.key === newest ? "ring-ink/25" : "ring-line"}`}
+                onClick={rowClick(() => router.push(paths.cliente(c.key)))}
+                className={`${LIST_ROW} ${c.key === newest ? LIST_ROW_LATEST : LIST_ROW_HOVER}`}
               >
-                <Link href={paths.cliente(c.key)} className="flex min-w-0 flex-col gap-3.5 rounded-t-[22px] p-5 transition-colors hover:bg-panel/60">
-                  <span className="flex items-start gap-3">
-                    <Initials name={c.name} size={44} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold text-ink">{c.name}</span>
-                      <span className="block truncate text-[12px] text-ink-muted">{`${c.docType} ${mask(c.docNumber)}${c.city ? ` · ${c.city}` : ""}`}</span>
-                      <span className="mt-1.5 flex flex-wrap gap-1.5">{badges(c)}</span>
+                <td className={CELL_FIRST}>
+                  <span className="flex items-center gap-3">
+                    <span className="hidden sm:block">
+                      <Initials name={c.name} size={36} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <Link href={paths.cliente(c.key)} className="max-w-full truncate text-[14px] font-semibold text-ink hover:underline">
+                          {c.name}
+                        </Link>
+                        {badges(c)}
+                      </span>
+                      <span className={CELL_SUB}>{`${c.docType} ${mask(c.docNumber)}${c.city ? ` · ${c.city}` : ""}`}</span>
+                      <span className={`${CELL_SUB} md:hidden`}>{c.phone || "Sin celular"}</span>
                     </span>
                   </span>
-                  <dl className="grid grid-cols-3 gap-2 rounded-[14px] bg-panel px-3.5 py-2.5 ring-1 ring-line ring-inset">
-                    <div className="min-w-0">
-                      <dt className="text-[11px] text-ink-muted">Estadías</dt>
-                      <dd className="text-[15px] font-semibold text-ink">{c.stays}</dd>
-                    </div>
-                    <div className="min-w-0">
-                      <dt className="text-[11px] text-ink-muted">Noches</dt>
-                      <dd className="text-[15px] font-semibold text-ink">{c.nights}</dd>
-                    </div>
-                    <div className="min-w-0">
-                      <dt className="text-[11px] text-ink-muted">{money ? "Valor" : "Próxima"}</dt>
-                      <dd className="truncate text-[15px] font-semibold text-ink">{money ? short(c.value) : c.nextStay ? fmtDate(c.nextStay.checkIn) : "—"}</dd>
-                    </div>
-                  </dl>
-                  <span className="flex flex-col gap-0.5 text-[12.5px]">
-                    <span className="truncate text-ink">{c.phone || "Sin celular"}</span>
-                    <span className="truncate text-ink-muted">{c.email || "Sin correo"}</span>
-                  </span>
-                </Link>
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-4 py-2">
-                  <span className="flex min-w-0 items-center gap-2">
+                </td>
+                <td className={`${CELL} hidden max-w-[240px] md:table-cell`}>
+                  <span className="block truncate text-ink">{c.phone || "Sin celular"}</span>
+                  <span className={CELL_SUB}>{c.email || "Sin correo"}</span>
+                </td>
+                <td className={`${CELL} hidden whitespace-nowrap sm:table-cell`}>
+                  <span className="block text-ink">{plural(c.stays, "estadía", "estadías")}</span>
+                  <span className={CELL_SUB}>{plural(c.nights, "noche", "noches")}</span>
+                </td>
+                {money ? (
+                  <td className={`${CELL} text-right whitespace-nowrap`}>
+                    <span className="font-semibold text-ink tabular-nums">{cop(c.value)}</span>
+                    <span className="block text-[12px] text-ink-muted sm:hidden">{plural(c.stays, "estadía", "estadías")}</span>
+                  </td>
+                ) : (
+                  <td className={`${CELL} whitespace-nowrap text-ink`}>{c.nextStay ? fmtDate(c.nextStay.checkIn) : "—"}</td>
+                )}
+                <td className={`${CELL} hidden whitespace-nowrap lg:table-cell lg:pl-8`}>
+                  <span className="flex items-center gap-2">
                     <Stars value={c.profile?.rating ?? null} size={13} />
                     {c.profile && c.profile.trust !== "sin_evaluar" && <Badge tone={TRUST[c.profile.trust].tone}>{TRUST[c.profile.trust].label}</Badge>}
                   </span>
+                </td>
+                <td className={CELL_LAST}>
                   <ClientActions c={c} />
-                </div>
-              </li>
+                </td>
+              </tr>
             ))}
-          </ul>
+          </ListTable>
           <Paginator p={paged} noun="clientes" className="rounded-[18px] bg-paper px-4 py-3 ring-1 ring-line" />
         </>
       ) : (

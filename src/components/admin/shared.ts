@@ -6,6 +6,8 @@ import type { Tone } from "@/components/admin/ui";
 
 // "sáb 13 oct, 3:45 p. m." (fecha límite de una retención).
 export const fmtDeadline = (iso: string) => `${fmtDate(dateOf(iso))}, ${fmtClock(iso)}`;
+// El mismo dentro de una frase: «apartada hasta el sáb 13 oct, 3:45 p. m.».
+export const fmtHold = (iso: string) => fmtDeadline(iso).replace(/^./, (x) => x.toLowerCase());
 
 // Quién creó la reserva y cuándo. Sin empleado, su origen: el sitio web, Booking o el equipo (las anteriores al registro).
 // Las del archivo de importación dicen «Importada».

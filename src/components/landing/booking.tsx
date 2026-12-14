@@ -11,7 +11,7 @@ import type { Availability } from "@/lib/types";
 import { RangeCalendar } from "@/components/booking/range-calendar";
 import { SwitchTrack } from "@/components/ui/choice";
 import { useSite } from "@/components/site/site-provider";
-import { ArrowRightIcon, CalendarIcon, HomeIcon, MinusIcon, PlusIcon, UsersIcon } from "@/components/brand/icons";
+import { ArrowRightIcon, CalendarIcon, ChevronDownIcon, HomeIcon, MinusIcon, PlusIcon, UsersIcon } from "@/components/brand/icons";
 
 type Popover = "dates" | "type" | "guests" | null;
 
@@ -78,26 +78,18 @@ export function CabinReserveButton({ cabin }: { cabin: CabinTypeId }) {
       onClick={() => {
         selectCabin(cabin);
         const el = document.getElementById("reserva");
-        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 16, behavior: "smooth" });
+        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 96, behavior: "smooth" });
       }}
-      className="btn btn-cta min-h-[52px] px-7"
+      className="btn btn-cta min-h-12 rounded-sm px-6 font-bold"
     >
       Reservar
+      <ArrowRightIcon />
     </button>
   );
 }
 
-function fieldStyle(focused: boolean, filled: boolean) {
-  return {
-    border: focused ? "border-on-light" : filled ? "border-on-light/22" : "border-transparent",
-    bg: filled || focused ? "bg-card" : "bg-card-muted",
-    ring: focused ? "shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-highlight)_50%,transparent)]" : "",
-    value: filled ? "font-extrabold text-on-light" : "font-medium text-on-light-muted",
-    icon: filled ? "bg-cta text-cta-text" : "bg-transparent text-on-light",
-  };
-}
-
-function PillField({
+// Campo de la barra de búsqueda: ícono, rótulo y valor.
+function BarField({
   label,
   value,
   focused,
@@ -114,48 +106,55 @@ function PillField({
   popup: "dialog" | "listbox";
   onClick: () => void;
 }) {
-  const f = fieldStyle(focused, filled);
   return (
     <button
       type="button"
       aria-haspopup={popup}
       aria-expanded={focused}
       onClick={onClick}
-      className={`flex min-h-16 min-w-0 flex-1 items-center justify-between gap-3 rounded-full border-2 py-2 pr-2.5 pl-[22px] text-left text-on-light transition-[box-shadow,background-color] duration-200 ${f.border} ${f.bg} ${f.ring}`}
+      className={`flex min-h-[68px] w-full min-w-0 items-center gap-3 rounded-sm px-3.5 py-2 text-left transition-colors duration-200 hover:bg-card-muted/60 ${focused ? "bg-card-muted" : ""}`}
     >
-      <span className="flex min-w-0 flex-col">
-        <span className="text-[.74rem] font-bold tracking-[.06em] uppercase">{label}</span>
-        <span className={`truncate ${f.value}`}>{value}</span>
-      </span>
-      <span aria-hidden="true" className={`grid size-10 flex-none place-items-center rounded-full ${f.icon}`}>
+      <span aria-hidden="true" className="flex-none text-[color-mix(in_srgb,var(--color-accent)_62%,var(--color-on-light))]">
         {icon}
       </span>
-    </button>
-  );
-}
-
-function Switch({ label, on, note, onToggle }: { label: string; on: boolean; note: string; onToggle: () => void }) {
-  const f = fieldStyle(false, on);
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className={`flex min-h-16 items-center justify-between gap-3 rounded-full border-2 py-2 pr-3.5 pl-[22px] text-left text-on-light ${f.border} ${f.bg}`}
-    >
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[.74rem] font-bold tracking-[.06em] uppercase">{label}</span>
-        <span className={f.value}>
-          {on ? "Sí" : "No"} <span className="text-[.82rem] font-medium">· {note}</span>
-        </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-[.8rem] font-semibold text-on-light-muted">{label}</span>
+        <span className={`truncate text-[1rem] ${filled ? "font-bold" : "font-medium text-on-light-muted"}`}>{value}</span>
       </span>
-      <SwitchTrack on={on} />
+      <ChevronDownIcon className={`flex-none transition-transform duration-200 ${focused ? "rotate-180" : ""}`} />
     </button>
   );
 }
 
-const popover = "absolute top-[calc(100%+10px)] left-0 z-40 rounded-md bg-card text-on-light shadow-pop";
+// Opcionales de la estadía (mascota, decoración).
+function Extra({ label, note, on, onToggle }: { label: string; note: string; on: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={onToggle} className="flex min-h-11 items-center gap-2.5 text-left text-[.92rem]">
+      <SwitchTrack on={on} />
+      <span>
+        <span className="font-bold">{label}</span> <span className="text-on-light-muted">({note})</span>
+      </span>
+    </button>
+  );
+}
+
+// En pantallas angostas el desplegable ocupa todo el ancho de su fila; en la barra ancha, sale de su campo.
+const popover = "absolute inset-x-0 top-[calc(100%+10px)] z-40 rounded-md bg-card text-on-light shadow-pop";
+
+// Muestra el desplegable completo. Si no cabe en la pantalla, se ve desde su inicio. Al bajar, el encabezado se esconde;
+// al subir vuelve, y por eso arriba se deja su alto libre.
+const HEADER = 72;
+const EDGE = 16;
+function revealPanel(panel: HTMLElement) {
+  const field = panel.parentElement!.getBoundingClientRect();
+  const box = panel.getBoundingClientRect();
+  const below = box.bottom - (window.innerHeight - EDGE);
+  const above = Math.min(field.top, box.top) - (HEADER + EDGE);
+  const by = below > 0 ? Math.min(below, box.top - EDGE) : above < 0 ? Math.max(above, below) : 0;
+  if (Math.abs(by) < 1) return;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: window.scrollY + by, behavior: reduce ? "instant" : "smooth" });
+}
 
 export function BookingWidget() {
   const { s, cabins, cabinOf, set, selectCabin } = useBooking();
@@ -229,6 +228,16 @@ export function BookingWidget() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.open]);
 
+  // Al abrir un desplegable, la página se mueve lo justo para que se vea completo; también si después crece (un mes con
+  // más semanas, un aviso).
+  useEffect(() => {
+    const panel = s.open && ref.current?.querySelector<HTMLElement>("[data-popover-root] > :is([role=dialog], [role=listbox])");
+    if (!panel) return;
+    const ro = new ResizeObserver(() => revealPanel(panel));
+    ro.observe(panel); // avisa también al empezar a observar
+    return () => ro.disconnect();
+  }, [s.open]);
+
   if (!cab) return null; // sin cabañas activas no hay nada que cotizar
 
   const today = todayISO();
@@ -255,15 +264,14 @@ export function BookingWidget() {
   const nightsTxt = nights ? plural(nights, "noche", "noches") : "";
   const guestsTxt = `${s.guests} huésped${s.guests > 1 ? "es" : ""}`;
 
-  const totalLabel = !nights ? "—" : !live ? "Calculando…" : qq ? cop(qq.total) : qOpt ? "Sin cupo" : "—";
   const summary = !nights
-    ? "Elige llegada y salida para calcular el total."
+    ? `Apartamos tu cabaña 24 horas; la confirmas con un abono del ${c.depositPct} % (no reembolsable).`
     : !live
       ? "Consultando disponibilidad…"
       : qq
-        ? `${cab.full} · ${guestsTxt} · ${nightsTxt}: ${cop(qq.base)}${qq.extraGuests ? ` + ${plural(qq.extraGuests, "persona adicional", "personas adicionales")} (${cop(qq.extraAmount)})` : ""}`
+        ? `por ${nightsTxt}${qq.extraGuests ? ` · incluye ${plural(qq.extraGuests, "persona adicional", "personas adicionales")}` : ""}`
         : qOpt
-          ? "Sin disponibilidad en estas fechas para esta cabaña. Prueba otra cabaña o cambia las fechas."
+          ? `La ${cab.full} no tiene cupo en estas fechas. Mira las demás o cambia las fechas.`
           : "No pudimos calcular el total en este momento.";
 
   const rq = new URLSearchParams();
@@ -285,220 +293,218 @@ export function BookingWidget() {
 
   const datesFocused = s.open === "dates";
 
+  const ready = !!(s.checkIn && s.checkOut);
+  const field = "min-w-0 lg:relative lg:flex-1";
+
   return (
-    // scroll-mt: al llegar con «Reservar ahora» (#reserva), el módulo queda con aire arriba en vez de pegado al borde.
-    <section id="reserva" aria-labelledby="reserva-title" className="relative z-5 mt-4 scroll-mt-[clamp(20px,4svh,40px)] gutter-1360">
-      <div ref={ref} className="flex flex-col gap-5 rounded-lg bg-card p-[calc(16px_+_1cqi)] text-on-light shadow-card">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-1">
-          <h2 id="reserva-title" className="display text-[2.2rem] leading-[.95]">
-            Reserva tu cabaña
-          </h2>
-          <p className="max-w-[48ch] text-[.9rem] font-semibold">
-            Elige fechas, cabaña y huéspedes: ves el total al instante y apartas tu cabaña con un abono del {c.depositPct} %.
+    // Barra sobre el borde de la foto. #reserva: a donde llegan «Reservar» y los botones de las cabañas.
+    <section id="reserva" aria-labelledby="reserva-title" className="relative z-20 -mt-[88px] scroll-mt-24 gutter-1180">
+      <div ref={ref} className="rounded-md bg-card p-2.5 text-on-light shadow-card">
+        <h2 id="reserva-title" className="sr-only">
+          Reserva tu cabaña
+        </h2>
+        <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:gap-0 lg:divide-x lg:divide-on-light/12">
+          {/* Dos filas de dos campos en el celular; en pantallas anchas, todos en una sola. */}
+          <div className="relative grid grid-cols-2 gap-1 max-[430px]:grid-cols-1 lg:contents">
+            <div data-popover-root="dates" className={field}>
+              <BarField
+                label="Llegada"
+                value={s.checkIn ? fmtDate(s.checkIn) : "Elegir fecha"}
+                focused={datesFocused && s.pick === "in"}
+                filled={!!s.checkIn}
+                popup="dialog"
+                icon={<CalendarIcon />}
+                onClick={() => (datesFocused && s.pick === "in" ? set({ open: null }) : openDates("in"))}
+              />
+              {datesFocused && s.view && (
+                <div role="dialog" aria-label="Elegir fechas" className={`${popover} flex flex-col gap-2.5 p-4 lg:right-auto lg:w-[372px]`}>
+                  <RangeCalendar
+                    view={s.view}
+                    today={today}
+                    checkIn={s.checkIn}
+                    checkOut={s.checkOut}
+                    pick={s.pick}
+                    unavailable={unavailable ?? {}}
+                    loading={!unavailable}
+                    hint={s.pick === "in" ? "Elige el día de llegada" : "Ahora elige el día de salida"}
+                    onPick={pickDate}
+                    onMonth={(view) => set({ view })}
+                  />
+                  <p className="flex items-center gap-1.5 text-[.78rem] font-semibold">
+                    <span aria-hidden="true" className="font-extrabold line-through opacity-50">
+                      12
+                    </span>
+                    {`Sin cupo en la ${cab.full}`}
+                  </p>
+                  {s.error && (
+                    <p role="alert" className="text-[.86rem] font-bold text-error">
+                      {s.error}
+                    </p>
+                  )}
+                  <div className="dotted-top flex flex-wrap items-center justify-between gap-2 pt-2.5">
+                    <span className="text-[.82rem] font-semibold">
+                      {nights && s.checkIn && s.checkOut
+                        ? `${nightsTxt} · ${fmtDate(s.checkIn)} → ${fmtDate(s.checkOut)}`
+                        : s.checkIn
+                          ? `Llegada: ${fmtDate(s.checkIn)}`
+                          : `Check-in ${c.checkIn}`}
+                    </span>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => set({ checkIn: null, checkOut: null, pick: "in" })}
+                        className="min-h-11 rounded-full px-4 font-bold underline"
+                      >
+                        Limpiar
+                      </button>
+                      <button type="button" onClick={() => set({ open: null })} className="btn btn-cta min-h-11 px-5 font-bold">
+                        Listo
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div data-popover-root="dates" className={field}>
+              <BarField
+                label="Salida"
+                value={s.checkOut ? fmtDate(s.checkOut) : "Elegir fecha"}
+                focused={datesFocused && s.pick === "out"}
+                filled={!!s.checkOut}
+                popup="dialog"
+                icon={<CalendarIcon variant="check" />}
+                onClick={() => (datesFocused && s.pick === "out" ? set({ open: null }) : openDates(s.checkIn ? "out" : "in"))}
+              />
+            </div>
+          </div>
+          <div className="relative grid grid-cols-2 gap-1 max-[430px]:grid-cols-1 lg:contents">
+            <div data-popover-root="type" className={field}>
+              <BarField
+                label="Cabaña"
+                value={cab.name}
+                focused={s.open === "type"}
+                filled
+                popup="listbox"
+                icon={<HomeIcon />}
+                onClick={() => set({ open: s.open === "type" ? null : "type" })}
+              />
+              {s.open === "type" && (
+                <div role="listbox" aria-label="Tipo de cabaña" className={`${popover} flex flex-col gap-1.5 p-2.5 lg:right-auto lg:min-w-[320px]`}>
+                  {cabins.map((c) => {
+                    const sel = s.type === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="option"
+                        aria-selected={sel}
+                        onClick={() => selectCabin(c.id)}
+                        className={`flex min-h-[60px] items-center justify-between gap-3 rounded-sm border-2 px-4 py-2.5 text-left text-on-light hover:bg-card-muted ${sel ? "border-on-light bg-card-muted" : "border-transparent"}`}
+                      >
+                        <span className="flex flex-col">
+                          <strong className="text-[.95rem]">{c.full}</strong>
+                          <span className="text-[.8rem]">{`${cop(c.couple)} la noche para ${c.tiers ? (c.fromGuests ?? 2) : 2} · máx. ${c.max} personas`}</span>
+                        </span>
+                        <span aria-hidden="true" className={`font-extrabold ${sel ? "" : "opacity-0"}`}>
+                          ✓
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div data-popover-root="guests" className={field}>
+              <BarField
+                label="Huéspedes"
+                value={guestsTxt}
+                focused={s.open === "guests"}
+                filled
+                popup="dialog"
+                icon={<UsersIcon />}
+                onClick={() => set({ open: s.open === "guests" ? null : "guests" })}
+              />
+              {s.open === "guests" && (
+                <div role="dialog" aria-label="Número de huéspedes" className={`${popover} flex flex-col gap-3 p-4 lg:left-auto lg:w-[320px]`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-col">
+                      <strong className="text-[.95rem]">Huéspedes</strong>
+                      <span className="text-[.8rem]">{`Máximo ${cab.max} en ${cab.full}`}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        aria-label="Quitar un huésped"
+                        disabled={s.guests <= 1}
+                        onClick={() => set({ guests: Math.max(1, s.guests - 1), notice: "" })}
+                        className="btn-icon size-11 border-2 border-on-light disabled:opacity-35"
+                      >
+                        <MinusIcon />
+                      </button>
+                      <span aria-live="polite" className="min-w-5 text-center text-[1.1rem] font-extrabold">
+                        {s.guests}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Añadir un huésped"
+                        disabled={s.guests >= cab.max}
+                        onClick={() => set({ guests: Math.min(cab.max, s.guests + 1), notice: "" })}
+                        className="btn-icon size-11 border-2 border-on-light disabled:opacity-35"
+                      >
+                        <PlusIcon />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="rounded-sm bg-card-muted px-3 py-2.5 text-[.8rem]">
+                    {cab.tiers
+                      ? `Precio por noche: ${personRatesText(cab.tiers)}.`
+                      : `La tarifa incluye 2 personas. Desde la 3.ª persona se suman ${cop(cab.extra)} por persona, por noche.`}
+                  </p>
+                  <button type="button" onClick={() => set({ open: null })} className="btn btn-cta min-h-12 font-bold">
+                    Listo
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          {/* Con cupo, directo a «Tus datos»; sin cupo, a comparar las demás cabañas en esas fechas. Sin fechas, abre el calendario. */}
+          <div className="flex-none lg:pl-2.5">
+            <Link
+              href={`/reservar?${rq}${qq ? "&paso=datos" : ready ? "&paso=cabana" : ""}`}
+              onClick={needDates}
+              className="btn btn-highlight min-h-[60px] w-full rounded-sm px-7 text-[1rem] font-bold whitespace-nowrap"
+            >
+              {qq ? "Continuar" : ready && live ? "Ver otras cabañas" : "Ver disponibilidad"}
+              <ArrowRightIcon />
+            </Link>
+          </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-on-light/12 px-3.5 pt-2.5 pb-1">
+          <div className="flex flex-wrap gap-x-7">
+            <Extra label="Mascota" note="razas pequeñas" on={s.pet} onToggle={() => set({ pet: !s.pet, open: null })} />
+            <Extra label="Decoración" note="valor adicional" on={s.deco} onToggle={() => set({ deco: !s.deco, open: null })} />
+          </div>
+          <p aria-live="polite" className="text-[.9rem] text-on-light-muted">
+            {qq && <strong className="mr-2 text-[1.15rem] text-on-light tabular-nums">{cop(qq.total)}</strong>}
+            {summary}
+            {qq && (
+              <>
+                {" "}
+                <Link href={`/reservar?${rq}&paso=cabana`} className="font-bold text-on-light underline underline-offset-4">
+                  Comparar cabañas
+                </Link>
+              </>
+            )}
           </p>
         </div>
-
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,330px),1fr))] gap-3">
-          <div data-popover-root="dates" className="relative flex">
-            <PillField
-              label="Llegada"
-              value={s.checkIn ? fmtDate(s.checkIn) : "Elegir fecha"}
-              focused={datesFocused && s.pick === "in"}
-              filled={!!s.checkIn}
-              popup="dialog"
-              icon={<CalendarIcon />}
-              onClick={() => (datesFocused && s.pick === "in" ? set({ open: null }) : openDates("in"))}
-            />
-            {datesFocused && s.view && (
-              <div
-                role="dialog"
-                aria-label="Elegir fechas"
-                className={`${popover} flex w-[372px] max-w-[calc(100cqi-32px)] flex-col gap-2.5 p-4 max-sm:right-0 max-sm:w-auto`}
-              >
-                <RangeCalendar
-                  view={s.view}
-                  today={today}
-                  checkIn={s.checkIn}
-                  checkOut={s.checkOut}
-                  pick={s.pick}
-                  unavailable={unavailable ?? {}}
-                  loading={!unavailable}
-                  hint={s.pick === "in" ? "Elige el día de llegada" : "Ahora elige el día de salida"}
-                  onPick={pickDate}
-                  onMonth={(view) => set({ view })}
-                />
-                <p className="flex items-center gap-1.5 text-[.78rem] font-semibold">
-                  <span aria-hidden="true" className="font-extrabold line-through opacity-50">
-                    12
-                  </span>
-                  {`Sin cupo en la ${cab.full}`}
-                </p>
-                {s.error && (
-                  <p role="alert" className="text-[.86rem] font-bold text-error">
-                    {s.error}
-                  </p>
-                )}
-                <div className="dotted-top flex flex-wrap items-center justify-between gap-2 pt-2.5">
-                  <span className="text-[.82rem] font-semibold">
-                    {nights && s.checkIn && s.checkOut
-                      ? `${nightsTxt} · ${fmtDate(s.checkIn)} → ${fmtDate(s.checkOut)}`
-                      : s.checkIn
-                        ? `Llegada: ${fmtDate(s.checkIn)}`
-                        : `Check-in ${c.checkIn}`}
-                  </span>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => set({ checkIn: null, checkOut: null, pick: "in" })}
-                      className="min-h-11 rounded-full px-4 font-bold underline"
-                    >
-                      Limpiar
-                    </button>
-                    <button type="button" onClick={() => set({ open: null })} className="btn btn-cta min-h-11 px-5 font-bold">
-                      Listo
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div data-popover-root="dates" className="relative flex">
-            <PillField
-              label="Salida"
-              value={s.checkOut ? fmtDate(s.checkOut) : "Elegir fecha"}
-              focused={datesFocused && s.pick === "out"}
-              filled={!!s.checkOut}
-              popup="dialog"
-              icon={<CalendarIcon variant="check" />}
-              onClick={() => (datesFocused && s.pick === "out" ? set({ open: null }) : openDates(s.checkIn ? "out" : "in"))}
-            />
-          </div>
-
-          <div data-popover-root="type" className="relative flex">
-            <PillField
-              label="Tipo de cabaña"
-              value={cab.name}
-              focused={s.open === "type"}
-              filled
-              popup="listbox"
-              icon={<HomeIcon />}
-              onClick={() => set({ open: s.open === "type" ? null : "type" })}
-            />
-            {s.open === "type" && (
-              <div role="listbox" aria-label="Tipo de cabaña" className={`${popover} right-0 flex min-w-[min(320px,calc(100cqi-32px))] flex-col gap-1.5 p-2.5`}>
-                {cabins.map((c) => {
-                  const sel = s.type === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      role="option"
-                      aria-selected={sel}
-                      onClick={() => selectCabin(c.id)}
-                      className={`flex min-h-[60px] items-center justify-between gap-3 rounded-sm border-2 px-4 py-2.5 text-left text-on-light hover:bg-card-muted ${sel ? "border-on-light bg-card-muted" : "border-transparent"}`}
-                    >
-                      <span className="flex flex-col">
-                        <strong className="text-[.95rem]">{c.full}</strong>
-                        <span className="text-[.8rem]">{`${cop(c.couple)} la noche para ${c.tiers ? (c.fromGuests ?? 2) : 2} · máx. ${c.max} personas`}</span>
-                      </span>
-                      <span aria-hidden="true" className={`font-extrabold ${sel ? "" : "opacity-0"}`}>
-                        ✓
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div data-popover-root="guests" className="relative flex">
-            <PillField
-              label="Huéspedes"
-              value={guestsTxt}
-              focused={s.open === "guests"}
-              filled
-              popup="dialog"
-              icon={<UsersIcon />}
-              onClick={() => set({ open: s.open === "guests" ? null : "guests" })}
-            />
-            {s.open === "guests" && (
-              <div role="dialog" aria-label="Número de huéspedes" className={`${popover} right-0 flex flex-col gap-3 p-4`}>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex flex-col">
-                    <strong className="text-[.95rem]">Huéspedes</strong>
-                    <span className="text-[.8rem]">{`Máximo ${cab.max} en ${cab.full}`}</span>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      aria-label="Quitar un huésped"
-                      disabled={s.guests <= 1}
-                      onClick={() => set({ guests: Math.max(1, s.guests - 1), notice: "" })}
-                      className="btn-icon size-11 border-2 border-on-light disabled:opacity-35"
-                    >
-                      <MinusIcon />
-                    </button>
-                    <span aria-live="polite" className="min-w-5 text-center text-[1.1rem] font-extrabold">
-                      {s.guests}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Añadir un huésped"
-                      disabled={s.guests >= cab.max}
-                      onClick={() => set({ guests: Math.min(cab.max, s.guests + 1), notice: "" })}
-                      className="btn-icon size-11 border-2 border-on-light disabled:opacity-35"
-                    >
-                      <PlusIcon />
-                    </button>
-                  </div>
-                </div>
-                <p className="rounded-sm bg-card-muted px-3 py-2.5 text-[.8rem]">
-                  {cab.tiers
-                    ? `Precio por noche: ${personRatesText(cab.tiers)}.`
-                    : `La tarifa incluye 2 personas. Desde la 3.ª persona se suman ${cop(cab.extra)} por persona, por noche.`}
-                </p>
-                <button type="button" onClick={() => set({ open: null })} className="btn btn-cta min-h-12 font-bold">
-                  Listo
-                </button>
-              </div>
-            )}
-          </div>
-
-          <Switch label="Mascota" note="razas pequeñas" on={s.pet} onToggle={() => set({ pet: !s.pet, open: null })} />
-          <Switch label="Decoración para ocasión especial" note="valor adicional" on={s.deco} onToggle={() => set({ deco: !s.deco, open: null })} />
-        </div>
-
         {s.notice && (
-          <p role="status" className="rounded-md bg-[color-mix(in_srgb,var(--color-highlight)_30%,var(--color-card))] px-[18px] py-3 text-[.9rem] font-bold">
+          <p role="status" className="mx-1 mt-2 rounded-sm bg-card-muted px-4 py-3 text-[.9rem] font-bold">
             {s.notice}
           </p>
         )}
-
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-md bg-card-muted px-5 py-4">
-          <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-0.5">
-            <span className="text-[.74rem] font-bold tracking-[.06em] uppercase">Total estimado</span>
-            <strong className="display text-[2.6rem] leading-none">{totalLabel}</strong>
-            <span className="text-[.86rem] font-semibold">{summary}</span>
-            {s.deco && <span className="text-[.84rem]">Decoración especial: valor adicional, se cotiza por WhatsApp.</span>}
-            <span className="mt-1.5 text-[.8rem]">Precio estimado. La reserva se confirma con un abono del {c.depositPct} % (no reembolsable).</span>
-          </div>
-          {/* «Continuar» lleva directo a «Tus datos» si la cabaña tiene cupo; «Ver disponibilidad» compara todas las cabañas en esas fechas. */}
-          <div className="flex w-full flex-[0_1_auto] flex-col items-stretch gap-2 sm:w-auto sm:min-w-[280px]">
-            <Link href={`/reservar?${rq}&paso=datos`} onClick={needDates} className="btn btn-cta min-h-16 px-7 text-center">
-              Continuar con la reserva
-              <ArrowRightIcon />
-            </Link>
-            <Link
-              href={`/reservar?${rq}${s.checkIn && s.checkOut ? "&paso=cabana" : ""}`}
-              className="btn btn-outline-light min-h-12 px-6 text-center text-[.95rem] hover:bg-card"
-            >
-              Ver disponibilidad
-            </Link>
-          </div>
-        </div>
         {s.error && s.open !== "dates" && (
-          <p role="alert" className="px-2 font-bold">
+          <p role="alert" className="px-3.5 pt-2 pb-1 font-bold text-error">
             {s.error}
           </p>
         )}

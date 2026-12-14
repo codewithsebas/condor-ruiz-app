@@ -1,7 +1,7 @@
 // Correos transaccionales: HTML de 600 px con tablas, estilos inline y colores hex (funciona en Gmail, Outlook y Apple Mail).
 // Todos (los automáticos de la reserva y el mensaje del equipo) se generan con funciones que reciben los datos.
 import { fillVariables, type EmailOverrides, type EmailTemplateKind, type EmailTextKey } from "@/lib/email-templates";
-import { cop, fmtDate, nightsBetween, plural } from "@/lib/format";
+import { cop, fmtDate, fmtDateTime, nightsBetween, period, plural } from "@/lib/format";
 import { fmtTime, type SiteConfig } from "@/lib/site";
 
 // `emailTexts`: los textos que el equipo cambió en el panel (Correos → plantillas); sin ellos, los originales.
@@ -314,13 +314,13 @@ const stayOf = (d: StayData) => `${fmtDate(d.checkIn, true)} → ${fmtDate(d.che
 // Los datos de pago se editan en el panel (Contenido → Pagos); mientras sigan con el marcador no se muestran.
 const payInfo = (c: Cfg) => (c.datosPagoAbono.trim().startsWith("{") ? "" : c.datosPagoAbono.trim());
 
-/* ───────────── Reserva recibida (automático, al crearse; sin abono no aparta las fechas) ───────────── */
+/* ───────────── Reserva recibida (automático, al crearse; aparta la cabaña hasta el plazo del abono) ───────────── */
 
 type ReceivedEmailData = StayData & {
   mascota: boolean;
   total: number;
   abono: number;
-  plazo: string; // ISO: fin del día de llegada (si no llega el abono, ahí vence)
+  plazo: string; // ISO: hasta cuándo está apartada la cabaña (si no llega el abono, ahí vence)
   miReservaUrl: string; // vacío: sin el sitio público
   pagarUrl?: string; // enlace de pago en línea (Wompi); vacío o sin él: no se ofrece
   whatsappUrl: string;
@@ -344,14 +344,13 @@ export function reservationReceivedEmail(c: Cfg, d: ReceivedEmailData): Rendered
         small(`Cuando transfieras, envíanos el comprobante por WhatsApp${d.miReservaUrl ? " o súbelo en «Mi reserva»" : ""}.`)
       : p(`Escríbenos por WhatsApp y te enviamos los datos para transferir el abono.`);
   const T = custom(c, "reservation_received", d, { total: d.total, abono: d.abono });
-  const closing = "Si no recibimos el abono antes de tu día de llegada, la reserva vence. El abono no es reembolsable.";
+  const closing = "Si no recibimos el abono en ese plazo, la reserva vence y la cabaña queda libre. El abono no es reembolsable.";
+  const hasta = fmtDateTime(d.plazo);
   const body =
     pill("Reserva recibida", "yellow") +
     (T.titleHtml ?? h1(`¡Gracias, ${esc(first)}!`)) +
     (T.introHtml ??
-      p(
-        `Recibimos tu reserva. <strong>Tus fechas se aseguran cuando recibamos el abono</strong>: mientras tanto siguen disponibles y, si alguien las paga antes, te movemos a las próximas fechas libres con el mismo valor y te avisamos.`,
-      )) +
+      p(`Recibimos tu reserva y <strong>apartamos tu cabaña hasta el ${esc(period(hasta))}</strong> Paga el abono antes de esa hora para confirmarla.`)) +
     codeBox(esc(d.codigo), "Pendiente de abono", "yellow") +
     h2("Tu estadía") +
     kv([
@@ -364,7 +363,7 @@ export function reservationReceivedEmail(c: Cfg, d: ReceivedEmailData): Rendered
     amounts([
       ["Valor total", cop(d.total)],
       ["Saldo al llegar", cop(Math.max(0, d.total - d.abono))],
-      ["Abono para confirmar", cop(d.abono), "Asegura tus fechas"],
+      ["Abono para confirmar", cop(d.abono), `Hasta el ${esc(hasta)}`],
     ]) +
     h2("Cómo pagar el abono") +
     (d.pagarUrl ? p("Paga en línea con tarjeta de crédito, o por transferencia:") + btns([["Pagar en línea", d.pagarUrl, X.hl, X.ink]]) : "") +
@@ -377,13 +376,13 @@ export function reservationReceivedEmail(c: Cfg, d: ReceivedEmailData): Rendered
   const text =
     `${T.open(`¡Gracias, ${first}!`, "Recibimos tu reserva.") ?? `¡Gracias, ${first}! Recibimos tu reserva.`}\n\n` +
     `Código: ${d.codigo} (pendiente de abono)\nCabaña: ${d.cabana}\nFechas: ${stayOf(d)} · ${nights}\nHuéspedes: ${guestsOf(d)}${d.mascota ? " · con mascota" : ""}\n\n` +
-    `${decoOf(d) ? `Decoración: ${decoOf(d)}\n\n` : ""}PARA CONFIRMAR\nValor total: ${cop(d.total)}\nAbono: ${cop(d.abono)} (asegura tus fechas)\nSaldo al llegar: ${cop(Math.max(0, d.total - d.abono))}\n\n` +
+    `${decoOf(d) ? `Decoración: ${decoOf(d)}\n\n` : ""}PARA CONFIRMAR\nValor total: ${cop(d.total)}\nAbono: ${cop(d.abono)} (hasta el ${hasta})\nSaldo al llegar: ${cop(Math.max(0, d.total - d.abono))}\n\n` +
     `CÓMO PAGAR EL ABONO\n${[datos, llave && `Llave Bre-B: ${llave}`].filter(Boolean).join("\n") || "Escríbenos por WhatsApp y te enviamos los datos para transferir."}\n\n` +
-    `${linkLine("Pagar en línea", d.pagarUrl ?? "")}${linkLine("Ver mi reserva", d.miReservaUrl)}WhatsApp: ${d.whatsappUrl}\n\n${T.closing ?? "Tus fechas se aseguran cuando recibamos el abono. Si alguien las paga antes, te movemos a las próximas libres con el mismo valor."}` +
+    `${linkLine("Pagar en línea", d.pagarUrl ?? "")}${linkLine("Ver mi reserva", d.miReservaUrl)}WhatsApp: ${d.whatsappUrl}\n\n${T.closing ?? `Apartamos tu cabaña hasta el ${period(hasta)} ${closing}`}` +
     footText(c);
   return finish(c, d.logoUrl, {
     subject: T.subject ?? `Recibimos tu reserva ${d.codigo} · paga el abono para confirmarla`,
-    preheader: T.preheader ?? `Paga el abono de ${cop(d.abono)} para asegurar tus fechas.`,
+    preheader: T.preheader ?? `Paga el abono de ${cop(d.abono)} antes del ${period(hasta)}`,
     body,
     text,
   });
@@ -499,10 +498,10 @@ type RescheduledEmailData = StayData & {
   total: number;
   pagado: number;
   abono: number; // para la que sigue sin abono
-  plazo: string; // ISO: fin del día de llegada (si no llega el abono, ahí vence)
+  plazo: string; // ISO: hasta cuándo está apartada la cabaña (si no llega el abono, ahí vence)
   miReservaUrl: string; // vacío: sin el sitio público
   whatsappUrl: string;
-  movida?: boolean; // sin abono: otra reserva pagó sus fechas y se corrió a las próximas libres
+  movida?: boolean; // sin abono: sus fechas se ocuparon (Booking) y se corrió a las próximas libres
 };
 
 export function reservationRescheduledEmail(c: Cfg, d: RescheduledEmailData): RenderedEmail {
@@ -515,8 +514,8 @@ export function reservationRescheduledEmail(c: Cfg, d: RescheduledEmailData): Re
   const estado = !d.pagado ? "sin_abono" : saldo ? "abono" : "total";
   const message = {
     sin_abono: d.movida
-      ? `Otra persona pagó primero tus fechas anteriores, así que te movimos a las próximas fechas libres con el mismo valor. Paga el abono de ${cop(d.abono)} para asegurarlas.`
-      : `Para confirmar tu reserva y asegurar las fechas, paga el abono de ${cop(d.abono)}.`,
+      ? `Tus fechas anteriores ya no están disponibles, así que te movimos a las próximas fechas libres con el mismo valor. Paga el abono de ${cop(d.abono)} antes del ${fmtDateTime(d.plazo)} para confirmarlas.`
+      : `Para confirmar tu reserva, paga el abono de ${cop(d.abono)} antes del ${period(fmtDateTime(d.plazo))}`,
     abono: `Lo que ya abonaste (${cop(d.pagado)}) se mantiene para las nuevas fechas. Te queda un saldo de ${cop(saldo)}, que puedes pagar por transferencia antes de llegar o en recepción.`,
     total: "Ya hiciste tu pago total, así que no tienes saldo pendiente. Solo queda disfrutar tu estadía en El Cóndor del Ruiz en las nuevas fechas.",
   }[estado];
@@ -779,7 +778,7 @@ export function emailTemplates(c: Cfg): EmailTemplate[] {
       "Fechas movidas · sin abono",
       "Huésped",
       bumped,
-      "Se envía cuando otra reserva paga primero las fechas de una que no tenía abono y esta se corre a las próximas libres, con el mismo valor.",
+      "Se envía cuando Booking ocupa las fechas de una reserva sin abono y esta se corre a las próximas libres, con el mismo valor.",
     ),
   ];
 }

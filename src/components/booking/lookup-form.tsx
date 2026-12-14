@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { WhatsAppIcon } from "@/components/ui/icons";
 import { api } from "@/lib/client/api";
 import { cop, fmtDate, hoursUntilCheckIn, nightsBetween, plural, statusOf, wa } from "@/lib/format";
 import { forgetReservation, rememberReservation, rememberedReservation } from "@/lib/client/last-reservation";
@@ -368,6 +369,29 @@ export function LookupForm() {
                       : "Faltan menos de 5 días (120 horas) para tu llegada. Según nuestras políticas, ya no se permiten cambios de fecha."}
               </p>
             </div>
+            {/* La cancela el equipo: el huésped la pide por WhatsApp con el mensaje ya escrito. */}
+            {active && (
+              <div className="flex flex-col items-start gap-2 border-t border-on-light/15 pt-4">
+                <a
+                  href={wa(
+                    c.whatsapp,
+                    `Hola, quiero cancelar mi reserva ${r.code}, del ${fmtDate(r.checkIn, true)} al ${fmtDate(r.checkOut, true)}. ¿Me ayudan?`,
+                  )}
+                  target="_blank"
+                  rel="noopener"
+                  aria-describedby="cancel-why"
+                  className="btn btn-outline-light min-h-[52px] gap-2 px-6"
+                >
+                  <WhatsAppIcon />
+                  Cancelar reserva
+                </a>
+                <p id="cancel-why" className="text-[.88rem]">
+                  {m && m.paid > 0
+                    ? "Te llevamos a WhatsApp para que el equipo la cancele. El abono no es reembolsable."
+                    : "Te llevamos a WhatsApp para que el equipo la cancele. Sigue vigente hasta que te lo confirmemos."}
+                </p>
+              </div>
+            )}
           </section>
         </div>
       )}

@@ -231,7 +231,7 @@ async function renderReservation(ctx: Ctx, row: Row, c: SiteConfig & { emailText
     case "reservation_rescheduled":
     case "reservation_moved": {
       // Las fechas de este cambio quedan en la fila: si se reprograma otra vez, cada correo cuenta el suyo.
-      // reservation_moved: no tenía abono y otra reserva pagó primero sus fechas; se corrió a las próximas libres.
+      // reservation_moved: no tenía abono y Booking ocupó sus fechas; se corrió a las próximas libres.
       const d = row.payload as { checkInAnterior: string; checkOutAnterior: string; checkIn: string; checkOut: string };
       const email = reservationRescheduledEmail(c, {
         ...stay,

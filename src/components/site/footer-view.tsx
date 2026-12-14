@@ -8,13 +8,16 @@ import { FooterCabins } from "@/components/site/footer-cabins";
 
 // Pie de página: una noche en el páramo, el cierre de la portada de día. Cielo con estrellas que titilan y un cóndor
 // enorme planeando al fondo; invitación a reservar; datos de contacto; y el nombre gigante que se hunde detrás de las
-// cordilleras y el Nevado nevado. Todo lo que se mueve respeta «reducir movimiento».
+// cordilleras y el Nevado nevado. Desde tableta ocupa exactamente una pantalla: las filas, el logo, los espacios y la
+// ilustración dependen del alto de la ventana (en el celular crece con su contenido). Todo lo que se mueve respeta «reducir movimiento».
 
-const heading = "mb-2 flex items-center gap-2 font-body text-[.78rem] font-extrabold uppercase tracking-[.12em] text-accent";
-const row = "flex min-h-11 items-center lg:min-h-10";
+// Rótulo de columna, como los de la portada: mayúsculas espaciadas sobre una línea dorada corta.
+const heading =
+  "relative mb-[clamp(6px,1.4svh,12px)] flex items-center gap-2 pb-[clamp(6px,1.4svh,12px)] font-body text-[.78rem] font-bold uppercase tracking-[.1em] lg:tracking-[.18em] after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-8 after:bg-cta/45";
+const row = "flex min-h-11 items-center pointer-fine:md:min-h-[clamp(28px,4.4svh,40px)]";
 // Subrayado que crece desde la izquierda al pasar el mouse o al enfocar.
 const link =
-  "w-fit bg-linear-to-r from-accent to-accent bg-[length:0%_2px] bg-left-bottom bg-no-repeat pb-0.5 transition-[background-size,color] duration-300 hover:bg-[length:100%_2px] hover:text-accent focus-visible:bg-[length:100%_2px]";
+  "w-fit bg-linear-to-r from-cta to-cta bg-[length:0%_2px] bg-left-bottom bg-no-repeat pb-0.5 transition-[background-size,color] duration-300 hover:bg-[length:100%_2px] focus-visible:bg-[length:100%_2px]";
 
 // Estrellas en posiciones fijas (pseudoaleatorias pero iguales en servidor y navegador).
 const STARS = Array.from({ length: 46 }, (_, i) => ({
@@ -99,7 +102,7 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_72%_28%,rgb(127_174_132/0.12),transparent_55%)]"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_72%_34%,color-mix(in_srgb,var(--color-card)_16%,transparent),transparent_55%)] [mask-image:linear-gradient(to_bottom,transparent,black_36%)]"
       />
       <div
         aria-hidden="true"
@@ -122,21 +125,21 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
         slow={1.9}
       />
 
-      <div className="relative flex flex-1 flex-col justify-center gutter-1360 pt-[clamp(20px,4vh,72px)]">
+      <div className="relative flex flex-1 flex-col justify-center gutter-1180 pt-[clamp(28px,5svh,72px)]">
         {/* Invitación final */}
-        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6 border-b-2 border-dotted border-on-dark/20 pb-[clamp(16px,3.4vh,44px)]">
-          <p className="display max-w-[16ch] text-[clamp(2.2rem,min(5vw,9vh),5.2rem)] leading-[.9] lg:max-w-none">
-            ¿Listo para despertar <span className="text-accent">frente al nevado?</span>
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-6 border-b border-on-dark/20 pb-[clamp(16px,3.2svh,44px)]">
+          <p className="max-w-[18ch] font-title text-[clamp(2rem,3vw,2.6rem)] leading-[1.08] text-balance md:max-w-none">
+            ¿Listo para despertar <span className="text-cta">frente al nevado?</span>
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link href="/reservar" className="btn btn-highlight min-h-14 px-7 font-bold transition-transform hover:-translate-y-0.5 lg:min-h-12">
+            <Link href="/reservar" className="btn btn-cta min-h-14 rounded-sm px-7 font-bold md:min-h-12">
               Reservar ahora
             </Link>
             <a
               href={wa(c.whatsapp, "Hola, quiero reservar una cabaña.")}
               target="_blank"
               rel="noopener"
-              className="btn btn-outline-dark min-h-14 gap-2 px-6 font-bold transition-colors hover:bg-on-dark hover:text-on-light lg:min-h-12"
+              className="btn min-h-14 gap-2 rounded-sm border border-on-dark/45 px-6 font-bold transition-colors hover:border-on-dark hover:bg-card/35 md:min-h-12"
             >
               <WhatsAppIcon size={18} />
               Escríbenos
@@ -144,9 +147,9 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 py-[clamp(16px,3.4vh,44px)] lg:grid-cols-4 lg:gap-x-10">
-          <div className="col-span-2 flex flex-col items-start gap-4 sm:col-span-1 lg:gap-2.5">
-            <Marca parte="logo" width={150} className="bg-on-dark" />
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 py-[clamp(16px,3.2svh,44px)] md:grid-cols-4 lg:gap-x-10">
+          <div className="col-span-2 flex flex-col items-start gap-4 sm:col-span-1 md:gap-2.5">
+            <Marca parte="logo" height="clamp(66px,11.5svh,105px)" className="bg-on-dark" />
             <p className="max-w-[28ch] text-on-dark-muted">{c.tagline}</p>
             {c.rnt && <p className="text-[.85rem] font-bold">RNT {c.rnt}</p>}
             {social.length > 0 && (
@@ -159,7 +162,7 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
                       rel="noopener"
                       aria-label={name}
                       title={name}
-                      className="grid size-11 place-items-center rounded-full border-2 border-on-dark/30 transition-[background-color,border-color,color,transform] duration-300 hover:-translate-y-0.5 hover:border-cta hover:bg-cta hover:text-cta-text lg:size-10"
+                      className="grid size-11 place-items-center rounded-full border border-on-dark/40 transition-[background-color,border-color,color,transform] duration-300 hover:-translate-y-0.5 hover:border-cta hover:bg-cta hover:text-cta-text lg:size-10"
                     >
                       {SOCIAL_ICONS[name]}
                     </a>
@@ -168,7 +171,7 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
               </ul>
             )}
           </div>
-          <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
+          <div className="col-span-2 flex flex-col gap-1 leading-snug sm:col-span-1">
             <h2 className={heading}>
               <PinIcon size={15} />
               Dirección y horarios
@@ -219,11 +222,11 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
           alto acotado y el espacio que sobra se lo lleva la parte de arriba; en celular el pie crece con su contenido. */}
       <div aria-hidden="true" className="relative flex flex-none flex-col">
         {/* El nombre, enorme y detrás de todo: se desvanece hacia abajo, donde lo tapan las cabañas y el Nevado. */}
-        <p className="display flex-none bg-linear-to-b from-accent via-accent/75 to-accent/5 bg-clip-text gutter-1360 pt-[.08em] text-[clamp(3.4rem,min(12vw,19vh),12.5rem)] leading-[.84] whitespace-nowrap text-transparent">
+        <p className="flex-none bg-linear-to-b from-accent via-accent/75 to-accent/5 bg-clip-text text-center font-title text-[clamp(2.4rem,min(11.6vw,18.5svh),11.5rem)] leading-[1] whitespace-nowrap text-transparent">
           El Cóndor del Ruiz
         </p>
         {/* Cabañas y Nevado, delante del nombre. */}
-        <div className="relative -mt-[clamp(36px,8.5vh,110px)] h-[clamp(130px,22vh,250px)]">
+        <div className="relative -mt-[clamp(36px,8.5svh,110px)] h-[clamp(116px,21svh,250px)]">
           <Ranges className="absolute inset-x-0 bottom-0 h-[48%]" />
           <FooterCabins className="absolute bottom-0 left-1/2 h-full w-auto max-w-full -translate-x-1/2" />
         </div>
@@ -245,7 +248,7 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
           backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='48'%3E%3Cg fill='%2346563b'%3E%3Cpath d='M10 40q1-6 2-11q1 5 1.5 11zM13 40q1.5-7 4-12q-1 6-2 12zM8 40q-1-5-3-9q2 4 4.5 9z'/%3E%3Cpath d='M58 20q1-5 2-9q1 4 1.5 9zM61 20q1.5-6 3.5-10q-1 5-1.5 10z'/%3E%3Cpath d='M78 44q1-4 1.5-7q1 3 1.2 7z'/%3E%3C/g%3E%3Cg fill='%236d8059'%3E%3Cpath d='M30 28q1-5 1.8-9q.9 4 1.3 9zM33 28q1.2-5 3-8q-.8 4-1.2 8z'/%3E%3Cpath d='M46 46q.8-4 1.5-7q.8 3 1 7z'/%3E%3Cpath d='M84 16q.8-4 1.4-6q.7 3 .9 6z'/%3E%3C/g%3E%3Ccircle cx='70' cy='34' r='1.2' fill='%23f3e7a1' opacity='.8'/%3E%3C/svg%3E"), linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.18))`,
         }}
       >
-        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 gutter-1360 pt-3 pb-[88px] text-[.85rem] text-[#e4e8d6] sm:items-center sm:pb-[clamp(12px,2.4vh,24px)]">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 gutter-1180 pt-3 pb-[88px] text-[.85rem] text-[#e4e8d6] sm:items-center sm:pb-[clamp(10px,2.2svh,24px)]">
           <div className="flex max-w-[110ch] flex-col gap-1.5">
             <p>
               {c.name} rechaza la explotación y el abuso sexual de niños, niñas y adolescentes (Ley 679 de 2001). Denuncia al 141 del ICBF o a la línea 123.
@@ -257,7 +260,7 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
           </div>
           <a href="#" className="group flex min-h-11 items-center gap-2 font-bold text-[#fbf6ec] transition-colors hover:text-[#ffd27f] sm:mr-20">
             Volver arriba
-            <span className="grid size-9 place-items-center rounded-full border-2 border-current transition-transform duration-300 group-hover:-translate-y-1">
+            <span className="grid size-9 place-items-center rounded-full border border-current transition-transform duration-300 group-hover:-translate-y-1">
               <ArrowUpIcon size={15} />
             </span>
           </a>

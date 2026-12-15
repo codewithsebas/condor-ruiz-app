@@ -46,6 +46,8 @@ export const ENTITY_LABEL: Record<string, string> = {
   channel_stays: "Estadía de Booking",
   booking_inbox: "Reserva de Booking por correo",
   email_outbox: "Correo",
+  guest_reviews: "Reseña",
+  review_settings: "Ajustes de reseñas",
   employees: "Cuenta del equipo",
   session: "Sesión",
 };
@@ -123,6 +125,8 @@ function verbOf(e: ActivityEntry): { text: string; tone: Tone; icon: typeof Plus
 // A dónde lleva cada movimiento en el panel.
 function linkOf(e: ActivityEntry): { href: string; label: string } | null {
   const r = e.refs ?? {};
+  if (e.entity === "guest_reviews") return { href: paths.resenas(e.action !== "delete" && e.entityId ? { ver: e.entityId } : undefined), label: "Ver reseña" };
+  if (e.entity === "review_settings") return { href: paths.resenas({ vista: "ajustes" }), label: "Ajustes de reseñas" };
   if (r.reservation) return { href: paths.reserva(r.reservation), label: `Reserva ${r.reservation}` };
   if (r.client) return { href: paths.cliente(r.client), label: "Ver cliente" };
   switch (e.entity) {

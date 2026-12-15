@@ -3,55 +3,121 @@
 import { fillVariables, type EmailOverrides, type EmailTemplateKind, type EmailTextKey } from "@/lib/email-templates";
 import { cop, fmtDate, fmtDateTime, nightsBetween, period, plural } from "@/lib/format";
 import { fmtTime, type SiteConfig } from "@/lib/site";
+import { DEFAULT_THEME, mergeTheme, type SiteTheme } from "@/lib/theme";
 
 // `emailTexts`: los textos que el equipo cambió en el panel (Correos → plantillas); sin ellos, los originales.
-type Cfg = SiteConfig & { emailTexts?: EmailOverrides };
+// `theme`: los colores del sitio (Contenido → Colores); sin él, la paleta del diseño.
+type Cfg = SiteConfig & { emailTexts?: EmailOverrides; theme?: SiteTheme };
 
-// Los colores del panel (globals.css): fondo crema, tarjetas blancas, cajas arena, tinta negra y los cuatro pasteles de
-// las tarjetas del dashboard. Hex fijos: los clientes de correo no leen variables CSS.
+// Colores: los del sitio público, para que el correo se vea como la landing. Los clientes de correo no leen variables CSS,
+// así que el HTML se arma con marcadores (%%ink%%…) y finish() los cambia por los hex de la paleta del tema (emailPalette).
 const X = {
-  bg: "#F5F1E4", // fondo del panel
-  card: "#FFFDF9", // tarjetas
-  box: "#EFE9DD", // cajas de datos (las tarjetas arena del panel)
-  ink: "#3A2817",
-  muted: "#66615A",
-  line: "#E2DACB",
-  lineStrong: "#CEC5B3",
-  brand: "#5B3A21", // botón principal y encabezado (nogal, como la barra lateral)
-  cream: "#FBF6EC",
-  hl: "#FFFDF9", // botón secundario: blanco con borde
+  bg: "%%bg%%", // fondo alrededor del correo (fondo del sitio)
+  card: "%%card%%", // tarjeta del contenido
+  box: "%%box%%", // cajas de datos (tarjeta secundaria)
+  ink: "%%ink%%",
+  muted: "%%muted%%",
+  line: "%%line%%",
+  lineStrong: "%%lineStrong%%",
+  brand: "%%brand%%", // botón principal (el botón del sitio)
+  cream: "%%cream%%", // texto del botón principal
+  hl: "%%hl%%", // botón secundario: tarjeta con borde
 };
-// Pasteles del dashboard: el código de reserva y la etiqueta toman el de cada correo.
+// Pastel de la etiqueta y del código de reserva: el resaltado y el acento del sitio, suavizados sobre la tarjeta.
 const ACCENTS = {
-  yellow: { bg: "#D9A441", soft: "#F3E3BD" },
-  green: { bg: "#7FAE84", soft: "#E3EFE4" },
-  pink: { bg: "#D9937F", soft: "#F5DFD8" },
-  blue: { bg: "#9FB8C4", soft: "#E3ECF0" },
+  yellow: { bg: "%%hlBg%%", soft: "%%hlSoft%%" },
+  green: { bg: "%%acBg%%", soft: "%%acSoft%%" },
+  pink: { bg: "%%hlBg%%", soft: "%%hlSoft%%" },
+  blue: { bg: "%%acBg%%", soft: "%%acSoft%%" },
 };
 type EmailAccent = keyof typeof ACCENTS;
 
-// Plus Jakarta Sans es la letra del panel; donde el cliente de correo no carga fuentes web, Arial.
-const FONT = "'Plus Jakarta Sans', Arial, Helvetica, sans-serif";
-// El nombre, en la letra de los títulos del sitio (Bebas Neue si está, si no una condensada del sistema).
-const WORDMARK = "'Bebas Neue', Impact, 'Arial Narrow', Arial, sans-serif";
-const FONTS_URL = "https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap";
+// Letras de la landing: Manrope para el texto y Marcellus para los títulos (donde el cliente de correo no carga fuentes
+// web: Arial y Georgia).
+const FONT = "Manrope, Arial, Helvetica, sans-serif";
+const TITLE = "Marcellus, Georgia, 'Times New Roman', serif";
+const FONTS_URL = "https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;600;700;800&display=swap";
+
+// Logo del encabezado: el del sitio (símbolo y nombre, public/marca) en el color del texto del tema, como en la landing.
+// Tamaño en el correo, [ancho, alto] en px (los PNG van al doble: scripts/email-brand.mjs).
+export const BRAND = { simbolo: [95, 40], nombre: [186, 48] } as const;
+// `logoUrl` de cada correo: una dirección con «{parte}» (simbolo o nombre). Al enviar, las imágenes incrustadas
+// (cid:condor-simbolo); en las vistas previas, las que pinta /correo/marca con el color del tema.
+export const EMAIL_LOGO_CID = "cid:condor-{parte}";
+export const emailLogoPreview = (theme?: SiteTheme) => `/correo/marca/{parte}.png?c=${emailPalette(theme).ink.slice(1)}`;
 const DARK =
-  ".em-body{background:#121110!important}.em-card{background:#272623!important}.em-text{color:#F3EFE6!important}.em-muted{color:#ABA59A!important}.em-box{background:#1D1C1A!important}.em-line{border-color:#3A3733!important}.em-btn1{background:#F3EFE6!important}.em-btn1 a{color:#171614!important}.em-btn2{background:#272623!important;border-color:#4A463F!important}.em-btn2 a{color:#F3EFE6!important}";
+  ".em-body{background:%%dkBody%%!important}.em-card{background:%%dkCard%%!important}.em-text{color:%%dkText%%!important}.em-muted{color:%%dkMuted%%!important}.em-box{background:%%dkBox%%!important}.em-line{border-color:%%dkLine%%!important}.em-btn1{background:%%dkText%%!important}.em-btn1 a{color:%%dkCard%%!important}.em-btn2{background:%%dkCard%%!important;border-color:%%dkLine%%!important}.em-btn2 a{color:%%dkText%%!important}";
+
+// "#rrggbb" mezclado con otro: t = 0 → a, t = 1 → b.
+const mix = (a: string, b: string, t: number) => {
+  const n = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [n(a), n(b)];
+  return `#${x
+    .map((v, i) =>
+      Math.round(v + (y[i] - v) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+};
+
+// La paleta del correo a partir del tema del sitio, como las páginas claras del sitio (.site-light en globals.css): fondo
+// con la tarjeta del tema, tarjetas blancas, cajas en la tarjeta secundaria aclarada, texto y botón del tema. El oscuro
+// (clientes en modo oscuro) sale del texto de las tarjetas, que en todas las paletas es el color más profundo de la marca.
+export function emailPalette(theme: SiteTheme = DEFAULT_THEME): Record<string, string> {
+  const t = mergeTheme(theme);
+  const white = "#ffffff";
+  const box = mix(t.cardMuted, white, 0.4);
+  return {
+    bg: t.card,
+    card: white,
+    box,
+    ink: t.onLight,
+    muted: mix(t.onLight, white, 0.35),
+    line: mix(box, t.onLight, 0.1),
+    lineStrong: mix(box, t.onLight, 0.22),
+    brand: t.cta,
+    cream: t.ctaText,
+    hl: white,
+    head: white,
+    headText: t.onLight,
+    headMuted: mix(t.accent, t.onLight, 0.38),
+    foot: t.onLight,
+    footMuted: mix(t.onLight, t.card, 0.35),
+    star: t.highlight,
+    hlBg: mix(t.highlight, white, 0.35),
+    hlSoft: mix(t.highlight, white, 0.8),
+    acBg: mix(t.accent, white, 0.45),
+    acSoft: mix(t.accent, white, 0.82),
+    dkBody: mix(t.onLight, "#000000", 0.55),
+    dkCard: mix(t.onLight, "#000000", 0.2),
+    dkBox: mix(t.onLight, "#000000", 0.4),
+    dkText: t.card,
+    dkMuted: mix(t.card, t.onLight, 0.4),
+    dkLine: mix(t.onLight, t.card, 0.22),
+  };
+}
+const paint = (html: string, theme?: SiteTheme) => {
+  const pal = emailPalette(theme);
+  return html.replace(/%%([a-zA-Z]+)%%/g, (all, k: string) => pal[k] ?? all);
+};
 
 // Todo dato del huésped o del equipo se escapa antes de entrar al HTML.
-const esc = (s: string | number) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+// También «%», para que ningún dato forme un marcador de color (%%ink%%).
+const esc = (s: string | number) =>
+  String(s).replace(/[&<>"'%]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "%": "&#37;" })[ch]!);
 
 const h1 = (t: string) =>
-  `<h1 class="em-text em-h1" style="margin:0 0 10px;font-family:${FONT};font-size:30px;line-height:36px;font-weight:700;letter-spacing:-1px;color:${X.ink}">${t}</h1>`;
+  `<h1 class="em-text em-h1" style="margin:0 0 12px;font-family:${TITLE};font-size:32px;line-height:38px;font-weight:400;letter-spacing:-0.3px;color:${X.ink}">${t}</h1>`;
 const p = (t: string) => `<p class="em-text" style="margin:0 0 14px;font-family:${FONT};font-size:15px;line-height:24px;color:${X.ink}">${t}</p>`;
 const small = (t: string) => `<p class="em-muted" style="margin:0 0 10px;font-family:${FONT};font-size:13px;line-height:20px;color:${X.muted}">${t}</p>`;
 const h2 = (t: string) =>
-  `<h2 class="em-text" style="margin:28px 0 10px;font-family:${FONT};font-size:17px;line-height:22px;font-weight:700;letter-spacing:-0.3px;color:${X.ink}">${t}</h2>`;
+  `<h2 class="em-text" style="margin:28px 0 10px;font-family:${TITLE};font-size:21px;line-height:26px;font-weight:400;color:${X.ink}">${t}</h2>`;
 // Etiqueta de estado en píldora, en el pastel suave del correo.
 const pill = (t: string, accent: EmailAccent = "green") =>
   `<p style="margin:0 0 16px"><span style="display:inline-block;padding:5px 12px;border-radius:999px;background:${ACCENTS[accent].soft};font-family:${FONT};font-size:12px;font-weight:700;color:${X.ink}">${t}</span></p>`;
 const kv = (rows: [string, string][]) =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-box" style="background:${X.box};border-radius:18px">${rows
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-box" style="background:${X.box};border-radius:12px;margin:0 0 14px">${rows
     .map(
       ([k, v], i) =>
         `<tr><td class="em-muted em-line" style="padding:12px 18px;font-family:${FONT};font-size:13px;line-height:18px;color:${X.muted};${i ? `border-top:1px solid ${X.line};` : ""}width:36%;vertical-align:top">${k}</td><td class="em-text em-line" style="padding:12px 18px;font-family:${FONT};font-size:14px;line-height:20px;font-weight:700;color:${X.ink};${i ? `border-top:1px solid ${X.line};` : ""}">${v}</td></tr>`,
@@ -59,7 +125,7 @@ const kv = (rows: [string, string][]) =>
     .join("")}</table>`;
 // Montos alineados a la derecha; la última fila (lo pendiente) se destaca en grande, como las cifras del dashboard.
 const amounts = (rows: [string, string, string?][]) =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-box" style="background:${X.box};border-radius:18px">${rows
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-box" style="background:${X.box};border-radius:12px;margin:0 0 14px">${rows
     .map(([k, v, note], i) => {
       const last = i === rows.length - 1;
       const top = i ? `border-top:1px solid ${X.line};` : "";
@@ -76,7 +142,7 @@ const list = (items: string[]) =>
 // Botones en píldora: negro el principal; blanco con borde el secundario (como en el panel).
 const btn = (label: string, href: string, bg: string, fg: string) => {
   const secondary = bg === X.hl;
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 6px"><tr><td align="center" bgcolor="${bg}" class="${secondary ? "em-btn2" : "em-btn1"}" style="border-radius:999px;background:${bg};${secondary ? `border:1px solid ${X.lineStrong};` : ""}"><a href="${href}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:${FONT};font-size:15px;font-weight:700;line-height:20px;color:${fg};text-decoration:none;border-radius:999px">${label}</a></td></tr></table>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 6px"><tr><td align="center" bgcolor="${bg}" class="${secondary ? "em-btn2" : "em-btn1"}" style="border-radius:999px;background:${bg};${secondary ? `border:1px solid ${X.lineStrong};` : ""}"><a href="${href}" target="_blank" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:800;line-height:20px;color:${fg};text-decoration:none;border-radius:999px">${label}</a></td></tr></table>`;
 };
 // Un botón con enlace vacío no se dibuja (sin el sitio público publicado no hay «Mi reserva» ni «Reservar»).
 const btns = (items: [string, string, string, string][]) =>
@@ -88,13 +154,13 @@ const btns = (items: [string, string, string, string][]) =>
 // en Google Maps. La atribución que piden Geoapify y OpenStreetMap ya viene dentro de la imagen. Sin imagen, nada.
 const mapBlock = (c: Cfg, src: string | undefined, href: string) =>
   src
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0 2px"><tr><td class="em-box" style="background:${X.box};border-radius:18px;padding:0;overflow:hidden"><a href="${href}" target="_blank" style="display:block;text-decoration:none"><img src="${src}" width="536" alt="Mapa de ${esc(c.address)}: toca para ver cómo llegar" style="display:block;width:100%;max-width:536px;height:auto;border:0;border-radius:18px"></a></td></tr></table>`
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0 2px"><tr><td class="em-box" style="background:${X.box};border-radius:12px;padding:0;overflow:hidden"><a href="${href}" target="_blank" style="display:block;text-decoration:none"><img src="${src}" width="536" alt="Mapa de ${esc(c.address)}: toca para ver cómo llegar" style="display:block;width:100%;max-width:536px;height:auto;border:0;border-radius:12px"></a></td></tr></table>`
     : "";
 // Línea del texto plano solo si hay enlace.
 const linkLine = (label: string, url: string) => (url ? `${label}: ${url}\n` : "");
 // Código de reserva en una tarjeta pastel, como las del dashboard: el pastel dice en qué va la reserva.
 const codeBox = (code: string, status: string, accent: EmailAccent = "green") =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 4px"><tr><td style="background:${ACCENTS[accent].bg};border-radius:22px;padding:20px 22px"><p style="margin:0;font-family:${FONT};font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${X.ink}">Código de reserva</p><p style="margin:6px 0 0;font-family:${FONT};font-size:36px;line-height:40px;font-weight:700;letter-spacing:-1px;color:${X.ink}">${code}</p>${
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 4px"><tr><td style="background:${ACCENTS[accent].bg};border-radius:18px;padding:20px 22px"><p style="margin:0;font-family:${FONT};font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${X.ink}">Código de reserva</p><p style="margin:6px 0 0;font-family:${FONT};font-size:36px;line-height:40px;font-weight:700;letter-spacing:-1px;color:${X.ink}">${code}</p>${
     status
       ? `<p style="margin:10px 0 0"><span style="display:inline-block;padding:4px 12px;border-radius:999px;background:${X.card};font-family:${FONT};font-size:12px;font-weight:700;color:${X.ink}">${status}</span></p>`
       : ""
@@ -117,12 +183,12 @@ ${darkRules(".dm ")}</style></head>
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${preheader}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-body" style="background:${X.bg}"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="em-container" style="width:600px;max-width:600px">
-<tr><td class="em-pad" style="background:${X.brand};border-radius:28px;padding:18px 24px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding-right:14px"><img src="{{logoUrl}}" width="56" height="56" alt="${c.name}" style="display:block;border:0;width:56px;height:56px;border-radius:50%"></td><td style="font-family:${FONT};color:${X.cream}"><span style="display:block;font-family:${WORDMARK};font-size:26px;line-height:28px;font-weight:normal;letter-spacing:1px;color:${X.cream}">El Cóndor del Ruiz</span><span style="display:block;margin-top:2px;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#BFD3C3">Cabañas · Murillo, Tolima</span></td></tr></table></td></tr>
+<tr><td class="em-pad" style="background:%%head%%;border-radius:18px;padding:18px 24px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding-right:12px;vertical-align:middle"><img src="{{logo:simbolo}}" width="${BRAND.simbolo[0]}" height="${BRAND.simbolo[1]}" alt="" style="display:block;border:0;width:${BRAND.simbolo[0]}px;height:${BRAND.simbolo[1]}px"></td><td style="vertical-align:middle"><img src="{{logo:nombre}}" width="${BRAND.nombre[0]}" height="${BRAND.nombre[1]}" alt="${c.name}" style="display:block;border:0;width:${BRAND.nombre[0]}px;height:${BRAND.nombre[1]}px;font-family:${TITLE};font-size:20px;color:%%headText%%"></td></tr></table></td></tr>
 <tr><td style="height:12px;line-height:12px;font-size:0">&nbsp;</td></tr>
-<tr><td class="em-card em-pad" style="background:${X.card};border-radius:28px;padding:34px 32px">${body}</td></tr>
+<tr><td class="em-card em-pad" style="background:${X.card};border-radius:18px;padding:34px 32px;box-shadow:0 1px 2px rgba(0,0,0,.06)">${body}</td></tr>
 <tr><td class="em-pad" align="center" style="padding:24px 32px 8px;font-family:${FONT};font-size:12px;line-height:19px">
-<p class="em-text" style="margin:0 0 4px;font-weight:700;color:${X.ink}">${c.name}</p><p class="em-muted" style="margin:0 0 4px;color:${X.muted}">${c.address}</p><p class="em-muted" style="margin:0 0 4px;color:${X.muted}">Tel. ${phones} · WhatsApp +${c.whatsapp}${c.rnt ? ` · RNT ${c.rnt}` : ""}</p>
-<p class="em-muted" style="margin:10px 0 0;color:${X.muted}">Ley 679 de 2001: rechazamos la explotación y el abuso sexual de niños, niñas y adolescentes. Recibes este correo por tu reserva con nosotros.</p></td></tr>
+<p class="em-text" style="margin:0 0 4px;font-family:${TITLE};font-size:16px;color:%%foot%%">${c.name}</p><p class="em-muted" style="margin:0 0 4px;color:%%footMuted%%">${c.address}</p><p class="em-muted" style="margin:0 0 4px;color:%%footMuted%%">Tel. ${phones} · WhatsApp +${c.whatsapp}${c.rnt ? ` · RNT ${c.rnt}` : ""}</p>
+<p class="em-muted" style="margin:10px 0 0;color:%%footMuted%%">Ley 679 de 2001: rechazamos la explotación y el abuso sexual de niños, niñas y adolescentes. Recibes este correo por tu reserva con nosotros.</p></td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -132,7 +198,7 @@ const footText = (c: Cfg) =>
 
 // Vista previa en un tema fijo, sin depender del tema del dispositivo de quien la mira.
 export const previewEmailTheme = (html: string, dark: boolean) => {
-  const fixed = html.replace(`@media (prefers-color-scheme:dark){${DARK}}`, "");
+  const fixed = html.replace(/@media \(prefers-color-scheme:dark\)\{(?:[^{}]*\{[^{}]*\})*\}/, "");
   return dark ? fixed.replace('<html lang="es"', '<html class="dm" lang="es"') : fixed;
 };
 
@@ -142,7 +208,10 @@ const finish = (c: Cfg, logoUrl: string, e: Omit<RenderedEmail, "html"> & { body
   subject: e.subject,
   preheader: e.preheader,
   text: e.text,
-  html: emailLayout(c, { title: esc(e.subject), preheader: esc(e.preheader), body: e.body }).replace("{{logoUrl}}", logoUrl),
+  html: paint(emailLayout(c, { title: esc(e.subject), preheader: esc(e.preheader), body: e.body }), c.theme).replace(
+    /\{\{logo:(simbolo|nombre)\}\}/g,
+    (_, parte: string) => logoUrl.replace("{parte}", parte),
+  ),
 });
 
 /* ───────────── Reserva confirmada (automático, al aprobarse el abono) ───────────── */
@@ -618,6 +687,64 @@ export function arrivalReminderEmail(c: Cfg, d: ReminderEmailData): RenderedEmai
   });
 }
 
+/* ───────────── Invitación a reseñar (automático, durante la estadía o después de la salida) ───────────── */
+
+type ReviewEmailData = StayData & {
+  etapa: "during_stay" | "after_checkout";
+  resenaUrl: string; // enlace firmado y con vencimiento al formulario (/resena?t=…)
+  vence: string; // ISO: hasta cuándo sirve el enlace
+  whatsappUrl: string;
+};
+
+// Cinco estrellas enlazadas: cada una abre el formulario con esa calificación elegida (?r=N).
+const starRow = (url: string) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 4px"><tr>${[1, 2, 3, 4, 5]
+    .map(
+      (n) =>
+        `<td style="padding:0 4px 0 0"><a href="${url}&amp;r=${n}" target="_blank" aria-label="${n} de 5 estrellas" style="display:inline-block;font-family:Arial,sans-serif;font-size:34px;line-height:38px;color:%%star%%;text-decoration:none">&#9733;</a></td>`,
+    )
+    .join("")}</tr></table>`;
+
+export function reviewInvitationEmail(c: Cfg, d: ReviewEmailData): RenderedEmail {
+  const first = firstName(d.nombre);
+  const during = d.etapa === "during_stay";
+  const kind = during ? "review_during_stay" : "review_after_checkout";
+  const T = custom(c, kind, d);
+  const title = during ? `¿Cómo va tu estadía, ${first}?` : `Gracias por quedarte con nosotros, ${first}`;
+  const intro = during
+    ? `Queremos que tu estadía en la ${d.cabana} sea perfecta. Cuéntanos cómo te ha ido: si algo se puede mejorar, aún estamos a tiempo.`
+    : `Esperamos que hayas disfrutado la ${d.cabana}. Tu opinión nos ayuda a mejorar y a que otros viajeros conozcan El Cóndor.`;
+  const vence = fmtDate(d.vence.slice(0, 10), true);
+  const body =
+    pill(during ? "Tu opinión cuenta" : "Califica tu estadía", "yellow") +
+    (T.titleHtml ?? h1(esc(title))) +
+    (T.introHtml ?? p(esc(intro))) +
+    p("<strong>Toca una estrella</strong> para empezar. Te toma menos de un minuto.") +
+    starRow(d.resenaUrl) +
+    btns([["Dejar mi reseña", d.resenaUrl, X.brand, X.cream]]) +
+    kv([
+      ["Reserva", esc(d.codigo)],
+      ["Alojamiento", esc(d.cabana)],
+      ["Estadía", esc(stayOf(d))],
+    ]) +
+    small(`El enlace es personal y sirve hasta el ${esc(vence)}. No necesitas crear una cuenta.`) +
+    small(
+      `¿Algo urgente durante tu estadía? <a href="${d.whatsappUrl}" class="em-text" style="color:${X.ink};font-weight:bold;text-decoration:underline">Escríbenos por WhatsApp</a>.`,
+    ) +
+    (T.closingHtml ?? "");
+  const text =
+    `${T.open(title, intro) ?? `${title}\n\n${intro}`}\n\n` +
+    `Deja tu reseña: ${d.resenaUrl}\n(El enlace es personal y sirve hasta el ${vence}.)\n\n` +
+    `Reserva: ${d.codigo}\nAlojamiento: ${d.cabana}\nEstadía: ${stayOf(d)}\n\nWhatsApp: ${d.whatsappUrl}${T.closing ? `\n\n${T.closing}` : ""}` +
+    footText(c);
+  return finish(c, d.logoUrl, {
+    subject: T.subject ?? (during ? `¿Cómo va tu estadía? · ${d.codigo}` : `¿Cómo estuvo tu estadía, ${first}?`),
+    preheader: T.preheader ?? "Califícanos de 1 a 5 estrellas: te toma menos de un minuto.",
+    body,
+    text,
+  });
+}
+
 /* ───────────── Vista previa (/correos) ───────────── */
 
 type EmailTemplate = { name: string; to: string; subject: string; preheader: string; vars: string; html: string; text: string; sent: "auto" | "panel" };
@@ -629,7 +756,7 @@ const MAP_PREVIEW = "/correo/mapa.png";
 // Un correo con datos de ejemplo, para el editor de plantillas del panel (con los textos que se están escribiendo en
 // `c.emailTexts`). El logo y el mapa, servidos por el sitio.
 export function sampleEmail(c: Cfg, kind: EmailTemplateKind): RenderedEmail {
-  const stay = { nombre: "Laura Gómez", codigo: "ECR-7W9DX", cabana: "Cabaña Doble", ...SAMPLE, adultos: 2, ninos: 0, logoUrl: "/correo/logo.png" };
+  const stay = { nombre: "Laura Gómez", codigo: "ECR-7W9DX", cabana: "Cabaña Doble", ...SAMPLE, adultos: 2, ninos: 0, logoUrl: emailLogoPreview(c.theme) };
   const links = { miReservaUrl: "#", whatsappUrl: "#" };
   const moved = {
     ...stay,
@@ -658,6 +785,15 @@ export function sampleEmail(c: Cfg, kind: EmailTemplateKind): RenderedEmail {
       return reservationEndedEmail(c, { ...stay, vencida: true, pagado: 0, reservarUrl: "#", whatsappUrl: "#" });
     case "arrival_reminder":
       return arrivalReminderEmail(c, { ...stay, ...links, saldo: 329000, comoLlegarUrl: "#", mapaUrl: MAP_PREVIEW });
+    case "review_during_stay":
+    case "review_after_checkout":
+      return reviewInvitationEmail(c, {
+        ...stay,
+        etapa: kind === "review_during_stay" ? "during_stay" : "after_checkout",
+        resenaUrl: "#?t=ejemplo",
+        vence: "2026-11-03T15:00:00Z",
+        whatsappUrl: "#",
+      });
   }
 }
 
@@ -726,9 +862,14 @@ export function emailTemplates(c: Cfg): EmailTemplate[] {
     const movedPending = reservationRescheduledEmail(c, { ...moved, pagado: 0 });
     const bumped = reservationRescheduledEmail(c, { ...moved, pagado: 0, movida: true });
     const reminder = arrivalReminderEmail(c, { ...stay, saldo: 329000, comoLlegarUrl: "#", mapaUrl: MAP_PREVIEW, miReservaUrl: "#", whatsappUrl: "#" });
-    return { confirmed, team, received, cancelled, expired, reminder, balancePaid, movedDeposit, movedFull, movedPending, bumped };
+    const review = (etapa: "during_stay" | "after_checkout") =>
+      reviewInvitationEmail(c, { ...stay, etapa, resenaUrl: "#?t=ejemplo", vence: "2026-11-03T15:00:00Z", whatsappUrl: "#" });
+    const reviewStay = review("during_stay");
+    const reviewAfter = review("after_checkout");
+    return { confirmed, team, received, cancelled, expired, reminder, balancePaid, movedDeposit, movedFull, movedPending, bumped, reviewStay, reviewAfter };
   };
-  const { confirmed, team, received, cancelled, expired, reminder, balancePaid, movedDeposit, movedFull, movedPending, bumped } = preview("{{logoUrl}}");
+  const { confirmed, team, received, cancelled, expired, reminder, balancePaid, movedDeposit, movedFull, movedPending, bumped, reviewStay, reviewAfter } =
+    preview(emailLogoPreview(c.theme));
   const auto = (name: string, to: string, e: RenderedEmail, vars: string): EmailTemplate => ({ name, to, sent: "auto", vars, ...e });
   return [
     auto(
@@ -779,6 +920,18 @@ export function emailTemplates(c: Cfg): EmailTemplate[] {
       "Huésped",
       bumped,
       "Se envía cuando Booking ocupa las fechas de una reserva sin abono y esta se corre a las próximas libres, con el mismo valor.",
+    ),
+    auto(
+      "Reseña · durante la estadía",
+      "Huésped",
+      reviewStay,
+      "Se envía a las reservas en estadía las horas configuradas en Reseñas después del check-in, con un enlace personal y con vencimiento.",
+    ),
+    auto(
+      "Reseña · después de la salida",
+      "Huésped",
+      reviewAfter,
+      "Se envía después del check-out (si no calificó durante la estadía), con un enlace personal y con vencimiento.",
     ),
   ];
 }

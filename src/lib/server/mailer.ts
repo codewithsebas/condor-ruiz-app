@@ -6,21 +6,26 @@ import {
   reservationEndedEmail,
   reservationReceivedEmail,
   reservationRescheduledEmail,
+  reviewInvitationEmail,
   teamMessageEmail,
+  EMAIL_LOGO_CID,
+  emailPalette,
   type RenderedEmail,
 } from "@/lib/emails";
 import { isTemplateKind, overridesOf, type EmailOverrides } from "@/lib/email-templates";
 import { dirHref, ics, wa } from "@/lib/format";
 import { mergeSite, type SiteConfig } from "@/lib/site";
+import type { SiteTheme } from "@/lib/theme";
 import type { Tables } from "@/lib/supabase/database.types";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { EmailRecord, Quote } from "@/lib/types";
 import { type Db, toEmail } from "@/lib/server/db";
-import { EMAIL_LOGO_CID, EMAIL_LOGO_PNG_BASE64 } from "@/lib/server/email-logo";
+import { brandAttachments } from "@/lib/server/email-logo";
 import { EMAIL_MAP_CID, loadEmailMap } from "@/lib/server/email-map";
 import { loadSiteContent } from "@/lib/server/site";
 import { env } from "@/lib/server/env";
 import { activeProvider, payLinkUrl } from "@/lib/server/online-payments";
+import { reviewToken, reviewUrl } from "@/lib/server/review-token";
 
 // Bandeja de salida (tabla email_outbox): quien necesita un correo lo encola (los de la reserva los encola la base de datos:
 // al crearse, al aprobarse el abono, al completarse el pago, al reprogramarse, al cancelarse o vencerse y dos días antes de llegar) y este módulo lo envía con Resend. El envío va aparte de la respuesta al huésped: si Resend falla,
@@ -29,7 +34,6 @@ import { activeProvider, payLinkUrl } from "@/lib/server/online-payments";
 type Row = Tables<"email_outbox">;
 // content_id: imagen en línea, la que el HTML usa como src="cid:…" (el logo y el mapa).
 type Attachment = { filename: string; content: string; content_id?: string };
-const LOGO: Attachment = { filename: "el-condor-del-ruiz.png", content: EMAIL_LOGO_PNG_BASE64, content_id: EMAIL_LOGO_CID };
 
 const MAX_ATTEMPTS = 5;
 const BACKOFF_MIN = [2, 10, 30, 120, 480]; // espera antes del siguiente intento automático
@@ -63,7 +67,7 @@ async function sendWithResend(m: { to: string; subject: string; html: string; te
   return body.id;
 }
 
-type Ctx = { sb: Db; base: string; site?: SiteConfig & { emailTexts: EmailOverrides } };
+type Ctx = { sb: Db; base: string; site?: SiteConfig & { emailTexts: EmailOverrides; theme: SiteTheme } };
 
 // El sitio y los textos de los correos que el equipo cambió (Correos → plantillas), una vez por tanda de envíos.
 async function siteOf(ctx: Ctx) {
@@ -74,6 +78,7 @@ async function siteOf(ctx: Ctx) {
     ctx.site = {
       ...mergeSite(content.settings, content.policies, content.texts, content.photos),
       emailTexts: overridesOf((templates ?? []).filter((t) => isTemplateKind(t.kind)) as Parameters<typeof overridesOf>[0]),
+      theme: content.theme, // los colores del sitio: el correo se ve como la landing
     };
   }
   return ctx.site;
@@ -104,7 +109,7 @@ function cabinList(names: string[]) {
 }
 
 // Correos de la reserva: se leen la reserva y su cabaña al enviar (siempre con los datos vigentes).
-async function renderReservation(ctx: Ctx, row: Row, c: SiteConfig & { emailTexts: EmailOverrides }, logoUrl: string): Promise<Rendered> {
+async function renderReservation(ctx: Ctx, row: Row, c: SiteConfig & { emailTexts: EmailOverrides; theme: SiteTheme }, logoUrl: string): Promise<Rendered> {
   if (!row.reservation_code) throw new Error("La reserva del correo ya no existe.");
   const { data: lead } = await ctx.sb.from("reservations").select("*").eq("code", row.reservation_code).single().throwOnError();
   // Reserva con varias cabañas: el correo de la principal habla por todo el grupo (cabañas, personas, valores y pagos).
@@ -263,6 +268,32 @@ async function renderReservation(ctx: Ctx, row: Row, c: SiteConfig & { emailText
       });
       return { ...guest(email), attachments: map };
     }
+    case "review_during_stay":
+    case "review_after_checkout": {
+      // La invitación de la etapa (la crea enqueue_review_invitations junto con el correo): el enlace se firma al enviar.
+      const stage = row.kind === "review_during_stay" ? "during_stay" : "after_checkout";
+      const { data: inv } = await ctx.sb
+        .from("review_invitations")
+        .select("id,nonce,expires_at,used_at,cabin_type_id")
+        .eq("reservation_code", r.code)
+        .eq("stage", stage)
+        .single()
+        .throwOnError();
+      if (inv.used_at) throw new Error("El huésped ya dejó la reseña de esta etapa.");
+      const secret = env.reviewLinkSecret;
+      if (!secret) throw new Error("Falta REVIEW_LINK_SECRET (o la clave secreta de Supabase) para firmar el enlace.");
+      const c0 = cabins.find((x) => x.id === inv.cabin_type_id);
+      return guest(
+        reviewInvitationEmail(c, {
+          ...stay,
+          cabana: c0?.nombre ?? stay.cabana,
+          etapa: stage,
+          resenaUrl: reviewUrl(ctx.base, reviewToken(secret, { id: inv.id, nonce: inv.nonce })),
+          vence: inv.expires_at,
+          whatsappUrl,
+        }),
+      );
+    }
     default:
       throw new Error(`Tipo de correo desconocido: ${row.kind}`);
   }
@@ -270,7 +301,7 @@ async function renderReservation(ctx: Ctx, row: Row, c: SiteConfig & { emailText
 
 async function render(ctx: Ctx, row: Row): Promise<Rendered> {
   const c = await siteOf(ctx);
-  const logoUrl = `cid:${EMAIL_LOGO_CID}`; // el logo va incrustado (LOGO), no enlazado
+  const logoUrl = EMAIL_LOGO_CID; // el logo va incrustado (adjuntos en línea), no enlazado
   if (row.kind !== "team_message") return renderReservation(ctx, row, c, logoUrl);
   const d = row.payload as { nombre?: string; asunto?: string; mensaje?: string; codigo?: string | null };
   const email = teamMessageEmail(c, {
@@ -309,7 +340,8 @@ async function deliver(ctx: Ctx, row: Row): Promise<Row> {
       subject: email.subject,
       html: email.html,
       text: email.text,
-      attachments: [LOGO, ...(attachments ?? [])],
+      // El logo en el color del texto del sitio (el mismo que usa el correo).
+      attachments: [...brandAttachments(emailPalette((await siteOf(ctx)).theme).ink), ...(attachments ?? [])],
       idempotencyKey: `${taken.id}:${taken.attempts}`,
     });
     const { data } = await ctx.sb

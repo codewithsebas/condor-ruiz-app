@@ -41,6 +41,26 @@ import { groupMoney, groupOf } from "@/lib/groups";
 import { addDays, sleep, todayISO } from "@/lib/format";
 import { manualPaymentNote, paymentParts, splitByMethod, holdUntil, unpaidUntil, type PaymentPart } from "@/lib/payments";
 import { invalidTemplate, isTemplateKind, stateEmailKind, type EmailTemplate } from "@/lib/email-templates";
+import {
+  DEFAULT_REVIEW_SETTINGS,
+  STAGE_EMAIL,
+  cleanComment,
+  cleanName,
+  manualInviteProblem,
+  dedupeKey,
+  invalidSettings,
+  invitationState,
+  publicReviews,
+  reviewStageDue,
+  summariesByCabin,
+  validateReview,
+  type AdminReviews,
+  type GuestReview,
+  type InvitationView,
+  type ReviewInvitation,
+  type ReviewSettings,
+  type ReviewStage,
+} from "@/lib/reviews";
 import { defaultContent, defaultTexts, mergeTexts, type Decoration, type SiteContent, type SiteService } from "@/lib/site";
 import { mergeTheme } from "@/lib/theme";
 import type {
@@ -107,6 +127,10 @@ type Db = {
   employees?: Employee[];
   booking?: BookingInboxItem[];
   emailTemplates?: EmailTemplate[];
+  // Reseñas: el token del enlace queda en la invitación (en la base real solo hay un nonce y el enlace lo firma el servidor).
+  reviews?: GuestReview[];
+  reviewInvitations?: (ReviewInvitation & { token: string })[];
+  reviewSettings?: ReviewSettings;
 };
 
 // Escenarios de prueba para el envío: localStorage.setItem('vf-mock-settings', '{"post":"409"}')
@@ -268,7 +292,7 @@ function seed(): Db {
     r.quote = quoteFor(db, r.cabinTypeId, r.checkIn, r.checkOut, r.adults + r.children);
     r.clientKey = keyOf(r);
     r.paid = (r.depositPaidAt ? r.quote.deposit : 0) + (r.balancePaidAt ? r.quote.balance : 0);
-    if (r.status === "checked_in" || r.status === "completed") r.checkedInAt = r.balancePaidAt ?? new Date(now - 20 * 6e4).toISOString();
+    if (r.status === "checked_in" || r.status === "completed") r.checkedInAt = r.balancePaidAt ?? `${r.checkIn}T21:00:00.000Z`;
     if (r.depositPaidAt) db.payments.push(mockPayment(r, "deposit", "approved", r.depositPaidAt, r.quote.deposit));
     if (r.balancePaidAt) db.payments.push(mockPayment(r, "balance", "approved", r.balancePaidAt, r.quote.balance));
   });
@@ -581,13 +605,124 @@ function expire(db: Db) {
       r.status === "checked_in" && now >= Date.parse(`${r.checkOut}T${(siteOf(db).settings.checkOutTime || "12:00").slice(0, 5)}:00-05:00`) + 30 * 60e3;
     if (pastCheckout && (r.balancePaidAt || r.paid >= r.quote.total)) {
       r.status = "completed";
+      r.checkedOutAt = new Date(now).toISOString();
       changed = true;
     } else if (pastCheckout && !db.notifications.some((n) => n.kind === "checkout_pending" && n.reservationCode === r.code)) {
       notify(db, "checkout_pending", `Check-out pendiente · ${r.guest.fullName}`, `${r.code} · saldo por cobrar`, r.code);
       changed = true;
     }
   });
+  if (inviteForReviews(db)) changed = true;
   if (changed) save(db);
+}
+
+/* ───────────── Reseñas (mismas reglas que enqueue_review_invitations) ───────────── */
+
+const reviewSettingsOf = (db: Db) => ({ ...DEFAULT_REVIEW_SETTINGS, ...db.reviewSettings });
+const reviewToken = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+// Crea las invitaciones que tocan y deja su correo como enviado (en modo simulado no sale ningún correo).
+function inviteForReviews(db: Db) {
+  const now = Date.now();
+  const settings = reviewSettingsOf(db);
+  const invitations = (db.reviewInvitations ??= []);
+  const reviews = (db.reviews ??= []);
+  const ctx = {
+    now,
+    settings,
+    checkOutTime: siteOf(db).settings.checkOutTime || "12:00",
+    invited: new Set(invitations.map((i) => dedupeKey(i.reservationCode, i.stage))),
+    reviewedDuringStay: new Set(reviews.filter((r) => r.stage === "during_stay").map((r) => r.reservationCode)),
+    disabled: new Set(
+      (["during_stay", "after_checkout"] as ReviewStage[]).filter((st) => db.emailTemplates?.some((t) => t.kind === STAGE_EMAIL[st] && !t.enabled)),
+    ),
+  };
+  let changed = false;
+  for (const r of db.reservations) {
+    const stage = reviewStageDue(
+      {
+        code: r.code,
+        status: r.status,
+        source: r.source,
+        groupCode: r.groupCode,
+        checkedInAt: r.checkedInAt,
+        checkedOutAt: r.checkedOutAt,
+        checkOut: r.checkOut,
+        email: r.guest.email,
+      },
+      ctx,
+    );
+    if (!stage) continue;
+    const at = new Date(now).toISOString();
+    invitations.unshift({
+      id: crypto.randomUUID(),
+      token: reviewToken(),
+      reservationCode: r.code,
+      cabinTypeId: r.cabinTypeId,
+      stage,
+      guestName: r.guest.fullName,
+      email: r.guest.email,
+      createdAt: at,
+      expiresAt: new Date(now + settings.linkValidDays * 864e5).toISOString(),
+      usedAt: null,
+    });
+    ctx.invited.add(dedupeKey(r.code, stage));
+    db.emails.unshift({
+      id: crypto.randomUUID(),
+      kind: STAGE_EMAIL[stage],
+      reservationCode: r.code,
+      to: r.guest.email,
+      subject: "",
+      status: "sent",
+      attempts: 1,
+      lastError: "",
+      sentAt: at,
+      createdAt: at,
+      updatedAt: at,
+    });
+    changed = true;
+  }
+  return changed;
+}
+
+function adminReviews(db: Db): AdminReviews {
+  const stays = new Map(db.reservations.map((r) => [r.code, r]));
+  return {
+    reviews: (db.reviews ?? [])
+      .map((v) => ({ ...v, checkIn: stays.get(v.reservationCode)?.checkIn ?? v.checkIn, checkOut: stays.get(v.reservationCode)?.checkOut ?? v.checkOut }))
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
+    // Sin el token: el panel pide el enlace aparte, como en el servidor.
+    invitations: (db.reviewInvitations ?? []).map((i) => ({
+      id: i.id,
+      reservationCode: i.reservationCode,
+      cabinTypeId: i.cabinTypeId,
+      stage: i.stage,
+      guestName: i.guestName,
+      email: i.email,
+      createdAt: i.createdAt,
+      expiresAt: i.expiresAt,
+      usedAt: i.usedAt,
+    })),
+    settings: reviewSettingsOf(db),
+  };
+}
+
+function invitationViewOf(db: Db, t: unknown): { inv: (ReviewInvitation & { token: string }) | null; view: InvitationView } {
+  const inv = typeof t === "string" && t.length >= 32 ? (db.reviewInvitations ?? []).find((i) => i.token === t) : undefined;
+  const r = inv && db.reservations.find((x) => x.code === inv.reservationCode);
+  if (!inv || !r || ["cancelled", "expired", "pending_deposit"].includes(r.status)) return { inv: null, view: { state: "invalid" } };
+  return {
+    inv,
+    view: {
+      state: invitationState(inv, Date.now()),
+      guestName: inv.guestName,
+      cabinName: db.cabins.find((c) => c.id === inv.cabinTypeId)?.nombre ?? inv.cabinTypeId,
+      stage: inv.stage,
+      checkIn: r.checkIn,
+      checkOut: r.checkOut,
+      expiresAt: inv.expiresAt,
+    },
+  };
 }
 
 const occ = (db: Db) => ({
@@ -631,6 +766,7 @@ const ACTIVITY_ENTITY: [string, string][] = [
   ["/admin/channels", "channel_calendars"],
   ["/admin/booking", "booking_inbox"],
   ["/admin/emails", "email_outbox"],
+  ["/admin/reviews", "guest_reviews"],
 ];
 
 function activityOf(): ActivityEntry[] {
@@ -849,6 +985,43 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     return r ? ok(pub(db, r)) : { status: 404, data: { error: "NOT_FOUND" } };
   }
 
+  // ----- Reseñas: lo publicado y el formulario de la invitación (mismas reglas que /api/reviews) -----
+  if (method === "GET" && path === "/reviews") {
+    const all = (db.reviews ?? []).filter((r) => r.status === "published");
+    return ok({ summaries: summariesByCabin(all), reviews: publicReviews(adminReviews(db).reviews, q.cabin || undefined) });
+  }
+  if (path === "/reviews/invitation") {
+    const b = (opts.body || {}) as { t?: string; name?: unknown; rating?: unknown; comment?: unknown };
+    const { inv, view } = invitationViewOf(db, method === "GET" ? q.t : b.t);
+    if (method === "GET") return ok(view);
+    const fields = validateReview(b);
+    if (Object.keys(fields).length) return invalid(fields);
+    if (!inv || view.state === "invalid") return { status: 404, data: { error: "INVALID_LINK" } };
+    if (view.state === "used" || (db.reviews ?? []).some((r) => r.reservationCode === inv.reservationCode && r.stage === inv.stage))
+      return { status: 409, data: { error: "ALREADY_REVIEWED" } };
+    if (view.state === "expired") return { status: 410, data: { error: "EXPIRED" } };
+    const at = new Date().toISOString();
+    (db.reviews ??= []).unshift({
+      id: crypto.randomUUID(),
+      reservationCode: inv.reservationCode,
+      cabinTypeId: inv.cabinTypeId,
+      unit: db.reservations.find((x) => x.code === inv.reservationCode)?.unit ?? null,
+      stage: inv.stage,
+      guestName: cleanName(b.name as string),
+      rating: b.rating as number,
+      comment: cleanComment((b.comment as string | undefined) ?? ""),
+      status: "pending",
+      checkIn: view.checkIn ?? "",
+      checkOut: view.checkOut ?? "",
+      createdAt: at,
+      publishedAt: null,
+      moderatedAt: null,
+    });
+    inv.usedAt = at;
+    save(db);
+    return { status: 201, data: { ok: true } };
+  }
+
   // ----- Admin (sesión simulada en sessionStorage; acepta cualquier correo y contraseña) -----
   const body = (opts.body || {}) as Record<string, string>;
   if (method === "POST" && path === "/admin/login") {
@@ -911,6 +1084,101 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     return ok(db.emailTemplates);
   }
   // En modo simulado el contenido se guarda solo en este navegador y no cambia las páginas públicas.
+  // Reseñas (mismas reglas que /api/admin/reviews): nada se publica, oculta ni borra solo.
+  if (path === "/admin/reviews") {
+    if (method === "GET") return ok(adminReviews(db));
+    if (method === "POST" && ((opts.body || {}) as { action?: string }).action === "invite") {
+      // Envío manual del correo de después de la salida (mismas reglas que /api/admin/reviews; aquí no sale nada).
+      const b = opts.body as { code?: string; requestId?: string };
+      const row = db.reservations.find((x) => x.code === b.code);
+      if (!row) return { status: 404, data: { error: "NOT_FOUND" } };
+      const lead = db.reservations.find((x) => x.code === (row.groupCode ?? row.code)) ?? row;
+      const inv0 = (db.reviewInvitations ??= []).find((i) => i.reservationCode === lead.code && i.stage === "after_checkout");
+      const problem = manualInviteProblem(
+        { status: lead.status, email: lead.guest.email },
+        {
+          reviewed: !!inv0?.usedAt || (db.reviews ?? []).some((v) => v.reservationCode === lead.code && v.stage === "after_checkout"),
+          disabled: !!db.emailTemplates?.some((t) => t.kind === STAGE_EMAIL.after_checkout && !t.enabled),
+        },
+      );
+      if (problem) return invalid({ email: problem });
+      const at = new Date().toISOString();
+      const expiresAt = new Date(Date.now() + reviewSettingsOf(db).linkValidDays * 864e5).toISOString();
+      if (!inv0)
+        db.reviewInvitations.unshift({
+          id: crypto.randomUUID(),
+          token: reviewToken(),
+          reservationCode: lead.code,
+          cabinTypeId: lead.cabinTypeId,
+          stage: "after_checkout",
+          guestName: lead.guest.fullName,
+          email: lead.guest.email,
+          createdAt: at,
+          expiresAt,
+          usedAt: null,
+        });
+      else if (Date.parse(inv0.expiresAt) <= Date.now()) inv0.expiresAt = expiresAt;
+      const e: EmailRecord = {
+        id: crypto.randomUUID(),
+        kind: STAGE_EMAIL.after_checkout,
+        reservationCode: lead.code,
+        to: lead.guest.email,
+        subject: "",
+        status: "sent",
+        attempts: 1,
+        lastError: "",
+        sentAt: at,
+        createdAt: at,
+        updatedAt: at,
+      };
+      db.emails.unshift(e);
+      save(db);
+      return ok({ email: e, reviews: adminReviews(db) });
+    }
+    if (method === "POST") {
+      const b = (opts.body || {}) as { action?: string; id?: string };
+      const inv = (db.reviewInvitations ?? []).find((i) => i.id === b.id);
+      if (b.action !== "link" || !inv) return { status: 404, data: { error: "NOT_FOUND" } };
+      const st = invitationState(inv, Date.now());
+      if (st !== "open") return { status: 409, data: { error: st === "used" ? "ALREADY_USED" : "EXPIRED" } };
+      return ok({ url: `${location.origin}/resena?t=${inv.token}` });
+    }
+    if (method === "PUT") {
+      const no = deny("content");
+      if (no) return no;
+      const b = (opts.body || {}) as Partial<ReviewSettings>;
+      const fields = invalidSettings(b);
+      if (Object.keys(fields).length) return invalid(fields);
+      db.reviewSettings = { stayDelayHours: b.stayDelayHours!, afterDelayHours: b.afterDelayHours!, linkValidDays: b.linkValidDays! };
+      inviteForReviews(db);
+      save(db);
+      return ok(adminReviews(db));
+    }
+    const id = method === "DELETE" ? q.id : ((opts.body || {}) as { id?: string }).id;
+    const review = (db.reviews ?? []).find((r) => r.id === id);
+    if (method === "DELETE") {
+      const no = deny("delete");
+      if (no) return no;
+      if (!review) return { status: 404, data: { error: "NOT_FOUND" } };
+      db.reviews = db.reviews!.filter((r) => r.id !== id);
+      save(db);
+      return ok(adminReviews(db));
+    }
+    if (method === "PATCH") {
+      const no = deny("content");
+      if (no) return no;
+      const action = ((opts.body || {}) as { action?: string }).action;
+      if (!review) return { status: 404, data: { error: "NOT_FOUND" } };
+      if (action !== "publish" && action !== "unpublish" && action !== "hide") return { status: 400, data: { error: "INVALID_BODY" } };
+      const at = new Date().toISOString();
+      review.status = action === "publish" ? "published" : action === "hide" ? "hidden" : "pending";
+      review.publishedAt = action === "publish" ? at : action === "unpublish" ? null : review.publishedAt;
+      review.moderatedAt = at;
+      save(db);
+      return ok(adminReviews(db));
+    }
+  }
+
   if (method === "PUT" && path === "/admin/payment-terms") {
     const no = deny("rates");
     if (no) return no;
@@ -1126,6 +1394,7 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     }
     if (body.action === "checkout" && !r.balancePaidAt && r.paid < r.quote.total) return { status: 422, data: { error: "BALANCE_PENDING" } };
     if (body.action === "checkin") r.checkedInAt = now;
+    if (body.action === "checkout") r.checkedOutAt = now; // como el disparador reservations_checked_out_at
     if (body.action === "reschedule") {
       const unit = findUnit(occ(db), unitsOf(db)[r.cabinTypeId] ?? 0, r.cabinTypeId, body.checkIn, body.checkOut, r.code);
       if (!unit) return { status: 409, data: { error: "DATES_UNAVAILABLE" } };

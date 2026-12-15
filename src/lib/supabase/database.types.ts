@@ -796,6 +796,80 @@ export type Database = {
         }
         Relationships: []
       }
+      guest_reviews: {
+        Row: {
+          cabin_type_id: string
+          comment: string
+          created_at: string
+          guest_name: string
+          id: string
+          invitation_id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          published_at: string | null
+          rating: number
+          reservation_code: string
+          stage: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cabin_type_id: string
+          comment?: string
+          created_at?: string
+          guest_name: string
+          id?: string
+          invitation_id: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          published_at?: string | null
+          rating: number
+          reservation_code: string
+          stage: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          cabin_type_id?: string
+          comment?: string
+          created_at?: string
+          guest_name?: string
+          id?: string
+          invitation_id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          published_at?: string | null
+          rating?: number
+          reservation_code?: string
+          stage?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guest_reviews_cabin_type_id_fkey"
+            columns: ["cabin_type_id"]
+            isOneToOne: false
+            referencedRelation: "cabin_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guest_reviews_invitation_id_fkey"
+            columns: ["invitation_id"]
+            isOneToOne: true
+            referencedRelation: "review_invitations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guest_reviews_reservation_code_fkey"
+            columns: ["reservation_code"]
+            isOneToOne: false
+            referencedRelation: "reservations"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       online_payments: {
         Row: {
           amount: number
@@ -1113,6 +1187,7 @@ export type Database = {
           check_in: string
           check_out: string
           checked_in_at: string | null
+          checked_out_at: string | null
           children: number
           client_key: string | null
           code: string
@@ -1156,6 +1231,7 @@ export type Database = {
           check_in: string
           check_out: string
           checked_in_at?: string | null
+          checked_out_at?: string | null
           children?: number
           client_key?: never
           code: string
@@ -1198,6 +1274,7 @@ export type Database = {
           check_in?: string
           check_out?: string
           checked_in_at?: string | null
+          checked_out_at?: string | null
           children?: number
           client_key?: never
           code?: string
@@ -1240,6 +1317,89 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      review_invitations: {
+        Row: {
+          cabin_type_id: string
+          created_at: string
+          email: string
+          expires_at: string
+          guest_name: string
+          id: string
+          nonce: string
+          reservation_code: string
+          stage: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cabin_type_id: string
+          created_at?: string
+          email: string
+          expires_at: string
+          guest_name: string
+          id?: string
+          nonce?: string
+          reservation_code: string
+          stage: string
+          used_at?: string | null
+        }
+        Update: {
+          cabin_type_id?: string
+          created_at?: string
+          email?: string
+          expires_at?: string
+          guest_name?: string
+          id?: string
+          nonce?: string
+          reservation_code?: string
+          stage?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_invitations_cabin_type_id_fkey"
+            columns: ["cabin_type_id"]
+            isOneToOne: false
+            referencedRelation: "cabin_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_invitations_reservation_code_fkey"
+            columns: ["reservation_code"]
+            isOneToOne: false
+            referencedRelation: "reservations"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      review_settings: {
+        Row: {
+          after_delay_hours: number
+          id: boolean
+          link_valid_days: number
+          stay_delay_hours: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          after_delay_hours?: number
+          id?: boolean
+          link_valid_days?: number
+          stay_delay_hours?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          after_delay_hours?: number
+          id?: boolean
+          link_valid_days?: number
+          stay_delay_hours?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
       }
       site_photos: {
         Row: {
@@ -1494,6 +1654,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      enqueue_review_invitations: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       free_unit: {
         Args: {
           p_ci: string
@@ -1557,6 +1721,36 @@ export type Database = {
           p_tx_id: string
         }
         Returns: Json
+      }
+      submit_guest_review: {
+        Args: {
+          p_comment: string
+          p_invitation: string
+          p_name: string
+          p_rating: number
+        }
+        Returns: {
+          cabin_type_id: string
+          comment: string
+          created_at: string
+          guest_name: string
+          id: string
+          invitation_id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          published_at: string | null
+          rating: number
+          reservation_code: string
+          stage: string
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "guest_reviews"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       sync_cursor: { Args: Record<PropertyKey, never>; Returns: string }
       sync_pull: { Args: { p_cursor: string; p_limit?: number }; Returns: Json }

@@ -157,3 +157,33 @@ describe("correos automáticos de la reserva", () => {
     expect(reminder.html).not.toContain("<b>");
   });
 });
+
+describe("colores del sitio en los correos", async () => {
+  const { reservationEndedEmail: ended, emailPalette } = await import("@/lib/emails");
+  const { THEME_PRESETS } = await import("@/lib/theme");
+  const d = { ...stay, vencida: false, pagado: 0, reservarUrl: "https://x/reservar", whatsappUrl: "https://wa.me/1" };
+  const bosque = THEME_PRESETS.find((t) => t.id === "bosque")!.theme;
+
+  it("el correo toma los colores del tema del sitio y no deja marcadores", () => {
+    const html = ended({ ...c, theme: bosque }, d).html;
+    expect(html).not.toMatch(/%%[a-zA-Z]+%%/);
+    expect(html).toContain(`background:${bosque.bg}`); // fondo del sitio
+    expect(html).toContain(`background:${bosque.cta}`); // botón del sitio
+    expect(html).toContain(`color:${bosque.onLight}`); // texto de las tarjetas
+    expect(html).toContain("Marcellus"); // letra de los títulos de la landing
+  });
+  it("sin tema usa la paleta del diseño, y cada paleta da hex válidos", () => {
+    expect(ended(c, d).html).toContain(`background:${THEME_PRESETS[0].theme.card}`);
+    for (const t of THEME_PRESETS) for (const v of Object.values(emailPalette(t.theme))) expect(v).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+  it("un dato del huésped no puede formar un marcador de color", () => {
+    const html = ended(c, { ...d, cabana: "Cabaña %%bg%%" }).html;
+    expect(html).toContain("Cabaña &#37;&#37;bg&#37;&#37;");
+    expect(html).not.toContain(`Cabaña ${THEME_PRESETS[0].theme.bg}`);
+  });
+  it("la vista previa clara quita el bloque oscuro aunque cambien los colores", () => {
+    const html = ended({ ...c, theme: bosque }, d).html;
+    expect(previewEmailTheme(html, false)).not.toContain("prefers-color-scheme:dark");
+    expect(previewEmailTheme(html, true)).toContain('<html class="dm"');
+  });
+});

@@ -10,6 +10,7 @@ import { Accordion } from "@/components/landing/accordion";
 import { SoaringCondor } from "@/components/landing/soaring-condor";
 import { PhotoLightbox } from "@/components/landing/photo-lightbox";
 import { PhotoSlot } from "@/components/site/photo-slot";
+import { CabinRating } from "@/components/reviews/cabin-reviews";
 import { SiteFooterView } from "@/components/site/footer-view";
 import { ArrowRightIcon, LoginIcon, LogoutIcon, PhoneIcon, PinIcon, UsersIcon, WhatsAppFabIcon, WhatsAppIcon } from "@/components/brand/icons";
 import { config, type Cabin } from "@/lib/config";
@@ -231,6 +232,7 @@ export function LandingView({
                   <div className="flex flex-1 flex-col gap-4 p-[clamp(20px,2.4cqi,28px)]">
                     <div>
                       <h3 className="font-title text-[clamp(1.5rem,2.4cqi,1.9rem)] leading-tight">{c.full}</h3>
+                      <CabinRating cabinId={c.id} name={c.full} />
                       {c.description && <p className="mt-2 text-[.98rem] leading-relaxed text-pretty text-on-light-muted">{c.description}</p>}
                     </div>
                     {c.features.length > 0 && (

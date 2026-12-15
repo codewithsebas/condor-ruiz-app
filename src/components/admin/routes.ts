@@ -18,6 +18,7 @@ import {
   ShieldIcon,
   SlidersIcon,
   SpreadsheetIcon,
+  StarOutlineIcon,
   TagIcon,
   TrendIcon,
   UserIcon,
@@ -35,6 +36,7 @@ export type ModuleId =
   | "booking"
   | "pagos"
   | "clientes"
+  | "resenas"
   | "importar"
   | "cabanas"
   | "bloqueos"
@@ -99,6 +101,13 @@ export const MODULES: Record<ModuleId, Module> = {
     icon: UsersIcon,
     group: "Reservas",
     description: "Historial, valor y valoración interna de cada huésped.",
+  },
+  resenas: {
+    label: "Reseñas",
+    href: "/admin/resenas",
+    icon: StarOutlineIcon,
+    group: "Reservas",
+    description: "Lo que opinan los huéspedes: valoraciones, comentarios, cuáles se publican en el sitio y las invitaciones.",
   },
   booking: {
     label: "Booking",
@@ -324,6 +333,7 @@ export const paths = {
   pagos: (q?: Query) => withQuery("/admin/pagos", q),
   clientes: (q?: Query) => withQuery("/admin/clientes", q),
   cliente: (key: string) => `/admin/clientes/${clientSlug(key)}`,
+  resenas: (q?: Query) => withQuery("/admin/resenas", q),
   bloqueos: (q?: Query) => withQuery("/admin/bloqueos", q),
   finanzas: (q?: Query) => withQuery("/admin/finanzas", q),
   condiciones: "/admin/condiciones",

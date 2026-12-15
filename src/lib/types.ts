@@ -210,6 +210,7 @@ export type Reservation = Omit<ReservationInput, "addons"> & {
   balancePaidAt: string | null;
   paid: number; // suma de los pagos aprobados
   checkedInAt: string | null;
+  checkedOutAt?: string | null; // cuándo pasó a «Finalizada» (check-out real); vacío en las de antes
   clientKey: string; // "CC:12345678": tipo y número de documento
   source?: ReservationSource; // sin valor: "web" (reservas anteriores)
   externalRef?: string | null; // reservas importadas: número de la reserva en el archivo

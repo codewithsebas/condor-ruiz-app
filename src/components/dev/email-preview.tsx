@@ -24,8 +24,8 @@ function AutoHeightFrame({ title, html, width }: { title: string; html: string; 
 }
 
 export function EmailPreview() {
-  const { c } = useSite();
-  const templates = emailTemplates(c);
+  const { c, theme } = useSite();
+  const templates = emailTemplates({ ...c, theme });
   const [width, setWidth] = useState(600);
   const [dark, setDark] = useState(false);
   const [mode, setMode] = useState<"html" | "text">("html");
@@ -64,8 +64,8 @@ export function EmailPreview() {
       <div className="flex flex-col gap-7">
         {templates.map((t, i) => {
           const n = String(i + 1);
-          // El mismo logo que llevan los correos enviados (app/correo/logo.png).
-          let html = t.html.replace("{{logoUrl}}", "/correo/logo.png");
+          // El logo ya viene en el color del tema (/correo/marca), como el que llevan los correos enviados.
+          let html = t.html;
           if (dark) html = html.replace('<body class="em-body"', '<body class="em-body dm"');
           return (
             <article key={t.name} aria-labelledby={`em-${i}`} className="flex flex-col gap-3.5 rounded-lg bg-surface p-[clamp(14px,2.5vw,24px)]">

@@ -94,6 +94,8 @@ export const EMAIL_KIND: Record<string, string> = {
   reservation_cancelled: "Reserva cancelada",
   reservation_expired: "Reserva vencida",
   arrival_reminder: "Recordatorio de llegada",
+  review_during_stay: "Reseña durante la estadía",
+  review_after_checkout: "Reseña después de la salida",
 };
 
 // Estado de un correo en la bandeja de salida, con su color.

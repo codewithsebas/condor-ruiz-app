@@ -347,7 +347,7 @@ export function LandingView({
                   Decoramos tu cabaña para aniversarios, cumpleaños o pedidas de mano. Es un servicio de valor adicional que eliges al reservar.
                 </p>
               </div>
-              <Link href="/reservar?deco=1" className="btn btn-highlight min-h-[54px] rounded-sm px-7 font-bold">
+              <Link href="/reservar?deco=1" className="btn btn-card min-h-[54px] rounded-sm px-7 font-bold">
                 Reservar con decoración
                 <ArrowRightIcon />
               </Link>
@@ -478,7 +478,7 @@ export function LandingView({
                   {texts.location.note && <p className="mt-1 text-[.95rem] text-on-light-muted">{texts.location.note}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <a href={dirHref()} target="_blank" rel="noopener" className="btn btn-highlight min-h-12 gap-2 rounded-sm px-5 font-bold">
+                  <a href={dirHref()} target="_blank" rel="noopener" className="btn btn-cta min-h-12 gap-2 rounded-sm px-5 font-bold">
                     Google Maps
                     <ArrowRightIcon />
                   </a>
@@ -486,7 +486,7 @@ export function LandingView({
                     href={`https://waze.com/ul?ll=${config.lat},${config.lng}&navigate=yes`}
                     target="_blank"
                     rel="noopener"
-                    className="btn min-h-12 gap-2 rounded-sm border border-on-light/30 px-5 font-bold hover:bg-card-muted"
+                    className="btn btn-cta min-h-12 gap-2 rounded-sm px-5 font-bold"
                   >
                     <WazeIcon />
                     Waze
@@ -514,7 +514,7 @@ export function LandingView({
         target="_blank"
         rel="noopener"
         aria-label="Escribir por WhatsApp"
-        className="fixed right-5 bottom-5 z-40 grid size-[60px] place-items-center rounded-full bg-highlight text-on-light shadow-card transition-transform hover:scale-106"
+        className="fixed right-5 bottom-5 z-40 grid size-[60px] place-items-center rounded-full bg-cta text-cta-text shadow-card transition-transform hover:scale-106"
       >
         <WhatsAppFabIcon size={26} />
       </a>

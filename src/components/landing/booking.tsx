@@ -472,7 +472,7 @@ export function BookingWidget() {
             <Link
               href={`/reservar?${rq}${qq ? "&paso=datos" : ready ? "&paso=cabana" : ""}`}
               onClick={needDates}
-              className="btn btn-highlight min-h-[60px] w-full rounded-sm px-7 text-[1rem] font-bold whitespace-nowrap"
+              className="btn btn-cta min-h-[60px] w-full rounded-sm px-7 text-[1rem] font-bold whitespace-nowrap"
             >
               {qq ? "Continuar" : ready && live ? "Ver otras cabañas" : "Ver disponibilidad"}
               <ArrowRightIcon />

@@ -129,10 +129,10 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
         {/* Invitación final */}
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-6 border-b border-on-dark/20 pb-[clamp(16px,3.2svh,44px)]">
           <p className="max-w-[18ch] font-title text-[clamp(2rem,3vw,2.6rem)] leading-[1.08] text-balance md:max-w-none">
-            ¿Listo para despertar <span className="text-cta">frente al nevado?</span>
+            ¿Listo para despertar <span className="text-highlight">frente al nevado?</span>
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link href="/reservar" className="btn btn-cta min-h-14 rounded-sm px-7 font-bold md:min-h-12">
+            <Link href="/reservar" className="btn btn-card min-h-14 rounded-sm px-7 font-bold md:min-h-12">
               Reservar ahora
             </Link>
             <a

@@ -164,7 +164,7 @@ export function LandingHeader() {
             >
               Mi reserva
             </Link>
-            <a href="#reserva" className="btn btn-highlight hidden min-h-11 rounded-md px-6 text-[.94rem] font-bold min-[560px]:inline-flex">
+            <a href="#reserva" className="btn btn-cta hidden min-h-11 rounded-md px-6 text-[.94rem] font-bold min-[560px]:inline-flex">
               Reservar
             </a>
             <a href={tel(phone1)} aria-label={`Llamar al ${phone1}`} className="btn-icon size-11 border border-current/40 min-[860px]:hidden">

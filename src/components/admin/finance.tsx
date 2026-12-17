@@ -37,8 +37,16 @@ export function FinanceView() {
   const range = period.range;
   const prev = previousRange(range);
   const records = useMemo(() => recordsByCode(data.payments), [data.payments]);
-  const now = useMemo(() => finance(data.reservations, data.blocks, data.cabinTypes, range, cabinId, records), [data, range.from, range.to, cabinId, records]); // eslint-disable-line react-hooks/exhaustive-deps
-  const before = useMemo(() => finance(data.reservations, data.blocks, data.cabinTypes, prev, cabinId, records), [data, prev.from, prev.to, cabinId, records]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = useMemo(
+    () => finance(data.reservations, data.blocks, data.cabinTypes, range, cabinId, records, data.channelStays),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, range.from, range.to, cabinId, records],
+  );
+  const before = useMemo(
+    () => finance(data.reservations, data.blocks, data.cabinTypes, prev, cabinId, records, data.channelStays),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, prev.from, prev.to, cabinId, records],
+  );
   // Los enlaces a Pagos conservan el periodo y la cabaña elegida aquí.
   const same = {
     periodo: period.preset === "30" ? null : period.preset,
@@ -47,7 +55,8 @@ export function FinanceView() {
     cabana: cabinId || null,
   };
   const against = `los ${period.daysLabel} anteriores`;
-  const perNight = (f: Fin) => (f.occupied ? Math.round(f.received / f.occupied) : 0);
+  // Solo entre las noches con reserva en el panel: las de Booking sin datos no tienen ingresos registrados y bajarían el promedio.
+  const perNight = (f: Fin) => (f.withData ? Math.round(f.received / f.withData) : 0);
 
   return (
     <>

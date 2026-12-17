@@ -8,7 +8,7 @@ import { CloseIcon, MailIcon } from "@/components/ui/icons";
 import { Combobox } from "@/components/ui/combobox";
 import { useSite } from "@/components/site/site-provider";
 import { api, type ApiError } from "@/lib/client/api";
-import { previewEmailTheme, teamMessageEmail } from "@/lib/emails";
+import { emailLogoPreview, previewEmailTheme, teamMessageEmail } from "@/lib/emails";
 import { fmtDate, timeAgo, wa } from "@/lib/format";
 import type { EmailRecord, Reservation } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
@@ -62,7 +62,7 @@ type Props = { clientKey: string; name: string; email: string; reservations: Res
 
 export function EmailComposer({ clientKey, name, email, reservations, onClose }: Props) {
   const { data, setData, toast, onAuthError, now } = useAdmin();
-  const { c } = useSite();
+  const { c, theme: siteTheme } = useSite();
   const [view, setView] = useState<"escribir" | "vista">("escribir");
   const [device, setDevice] = useState<keyof typeof PREVIEW_WIDTH>("computador");
   const [theme, setTheme] = useState<"claro" | "oscuro">("claro");
@@ -85,14 +85,17 @@ export function EmailComposer({ clientKey, name, email, reservations, onClose }:
 
   const history = data.emails.filter((e) => e.to.toLowerCase() === email.toLowerCase()).slice(0, 4);
   const store = (e: EmailRecord) => setData((d) => ({ ...d, emails: [e, ...d.emails.filter((x) => x.id !== e.id)] }));
-  const preview = teamMessageEmail(c, {
-    nombre: name,
-    asunto: subject,
-    mensaje: message.trim() || "Aquí aparecerá tu mensaje.",
-    codigo: code || null,
-    whatsappUrl: wa(c.whatsapp),
-    logoUrl: "/correo/logo.png",
-  });
+  const preview = teamMessageEmail(
+    { ...c, theme: siteTheme },
+    {
+      nombre: name,
+      asunto: subject,
+      mensaje: message.trim() || "Aquí aparecerá tu mensaje.",
+      codigo: code || null,
+      whatsappUrl: wa(c.whatsapp),
+      logoUrl: emailLogoPreview(siteTheme),
+    },
+  );
 
   async function send() {
     if (busy) return;

@@ -88,7 +88,7 @@ Convenciones: archivos en kebab-case, imports con el alias `@/` (nunca rutas rel
 | Ruta                                                            | Módulo                                                                                                    |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `/admin`                                                        | Dashboard: llegadas, salidas, pagos por completar (abonos con su plazo y saldos) y ocupación de la semana |
-| `/admin/calendario`                                             | Ocupación por cabaña (`?vista=dia\|finde\|semana\|2semanas\|mes&fecha=&cabana=`)                          |
+| `/admin/calendario`                                             | Ocupación por cabaña (`?vista=dia\|finde\|semana\|mes&fecha=&cabana=`)                                    |
 | `/admin/reservas`, `/admin/reservas/[codigo]`                   | Lista con filtros y ficha de cada reserva                                                                 |
 | `/admin/pagos`                                                  | Pagos recibidos, lo pendiente por cobrar y comprobantes de transferencia                                  |
 | `/admin/clientes`, `/admin/clientes/[cc-123…]`                  | Clientes y su ficha con valoración interna                                                                |
@@ -131,7 +131,7 @@ Las rutas `src/app/api/*` implementan el contrato que usa el front (`src/lib/cli
 
 **Pagos.** No hay pasarela en línea: el huésped paga por transferencia (o en recepción) y el equipo registra cada pago en la ficha de la reserva.
 
-1. Una reserva nace `pending_deposit` con las fechas retenidas hasta `deposit_due_at` (en la web, 24 horas; en el panel, el plazo que elija el equipo, como máximo hasta el día de llegada). Si no se registra el abono a tiempo, `run_payment_deadlines` (pg_cron cada minuto y la API antes de leer) la pasa a `expired` y las fechas se liberan.
+1. Una reserva nace `pending_deposit` con las fechas retenidas hasta `deposit_due_at` (24 horas, como máximo hasta el final del día de llegada; con un comprobante por revisar no vence antes; desde la ficha el equipo puede dar otras 24 horas). Si no se registra el abono a tiempo, `run_payment_deadlines` (pg_cron cada minuto y la API antes de leer) la pasa a `expired` y las fechas se liberan.
 2. `register_manual_payment` (Postgres, solo administradores) registra el abono, el pago total o el saldo en `payments`, confirma la reserva y encola el correo de confirmación, todo en una transacción. Aprobar un comprobante de transferencia hace lo mismo.
 3. El check-out exige el saldo pagado (lo impide la base de datos).
 

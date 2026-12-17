@@ -25,7 +25,7 @@ import {
   addonsTotal,
   type Occupancy,
 } from "@/lib/booking";
-import { addDays, cop, fmtDate, nightsBetween, plural } from "@/lib/format";
+import { addDays, cop, fmtDate, nightsBetween, period, plural } from "@/lib/format";
 import { AddonPicker, type CustomAddon } from "@/components/admin/addons";
 import { CompanionFields } from "@/components/admin/companions";
 import { depositPctOf } from "@/lib/payments";
@@ -37,7 +37,7 @@ import { useAdmin } from "@/components/admin/context";
 import { DateRangePicker } from "@/components/admin/date-picker";
 import { PaymentFields, cashSplitError, type PayChoice, type PayOption } from "@/components/admin/payment-fields";
 import { paths } from "@/components/admin/routes";
-import { adminInput } from "@/components/admin/shared";
+import { adminInput, fmtHold } from "@/components/admin/shared";
 import { Button, Callout, Field, FieldError, IconButton, Modal, MoneyInput, Segmented, Stepper, Switch } from "@/components/admin/ui";
 
 // Lo que llega ya elegido (desde el calendario: una cabaña y unas fechas).
@@ -365,7 +365,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
               Nueva reserva
             </h2>
             <p className="text-[13.5px] text-ink-muted">
-              Si ya pagó, registra el pago aquí mismo. Si no, la reserva queda sin confirmar y no aparta las fechas hasta que llegue el abono.
+              Si ya pagó, registra el pago aquí mismo. Si no, la cabaña queda apartada 24 horas mientras llega el abono.
             </p>
           </div>
           <IconButton label="Cerrar" onClick={onClose} className="flex-none">
@@ -669,8 +669,8 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
               />
             ) : (
               <p className="rounded-[14px] bg-warning-soft px-3 py-2.5 text-[12.5px] leading-relaxed text-warning">
-                Sin pago, la reserva queda <strong>sin confirmar</strong>: no aparta las fechas. Si otra reserva las paga primero, se corre a las próximas
-                libres con el mismo valor y le avisamos al huésped. Si no paga, vence al terminar su día de llegada.
+                Sin pago, la cabaña queda <strong>apartada 24 horas</strong> (como máximo, hasta el final del día de llegada). Si el abono no llega en ese
+                plazo, la reserva vence, la cabaña queda libre y le avisamos al huésped. Desde su ficha puedes darle otras 24 horas.
               </p>
             )}
             {quote && quotes && range && alloc.every(Boolean) && (
@@ -727,7 +727,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
   );
 }
 
-// Reserva creada: confirmada si se registró un pago; si no, sin confirmar (no aparta fechas) hasta que llegue el abono.
+// Reserva creada: confirmada si se registró un pago; si no, sin confirmar y con la cabaña apartada hasta su plazo.
 function Created({ result, payFailed, onClose, onOpen }: { result: ManualReservationResult; payFailed: boolean; onClose: () => void; onOpen: () => void }) {
   const { data, cabinLabel } = useAdmin();
   // La reserva puede actualizarse en vivo (p. ej. otro miembro del equipo registró el abono): se muestra la versión más reciente.
@@ -769,8 +769,8 @@ function Created({ result, payFailed, onClose, onOpen }: { result: ManualReserva
         ) : (
           <p className="text-[14px] text-ink">
             Queda <strong>sin confirmar</strong> hasta que pague el abono de <strong>{cop(r.quote.deposit)}</strong> (o el total de{" "}
-            <strong>{cop(r.quote.total)}</strong>). Mientras tanto no aparta las fechas: si otra reserva las paga primero, se corre a las próximas libres.
-            Cuando el huésped pague, regístralo en la reserva: se confirma y le llega el correo.
+            <strong>{cop(r.quote.total)}</strong>). La cabaña está apartada hasta el <strong>{period(fmtHold(r.depositDueAt))}</strong> Cuando el huésped pague,
+            regístralo en la reserva: se confirma y le llega el correo.
           </p>
         )}
       </div>

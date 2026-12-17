@@ -8,11 +8,14 @@ export function generateViewport() {
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="site-page flex min-h-screen flex-col">
       <SiteTheme />
       <SiteHeader />
-      <div className="flex-1">{children}</div>
-      <SiteFooter />
+      <div className="site-light flex-1">{children}</div>
+      {/* Con las mismas esquinas redondeadas que en la portada. */}
+      <div className="mt-[clamp(32px,5vw,72px)] overflow-hidden rounded-t-lg text-on-dark">
+        <SiteFooter />
+      </div>
     </div>
   );
 }

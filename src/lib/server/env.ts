@@ -82,6 +82,10 @@ export const env = {
   get payLinkSecret() {
     return read("PAY_LINK_SECRET") ?? read("SUPABASE_SECRET_KEY");
   },
+  // Firma de los enlaces para dejar una reseña. Sin definir, la de los enlaces de pago.
+  get reviewLinkSecret() {
+    return read("REVIEW_LINK_SECRET") ?? read("PAY_LINK_SECRET") ?? read("SUPABASE_SECRET_KEY");
+  },
   // qa | pdn (sin definir en desarrollo local, que es QA).
   get appEnv() {
     return read("APP_ENV") ?? "qa";

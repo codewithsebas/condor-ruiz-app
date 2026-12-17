@@ -1,36 +1,23 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { personRatesText } from "@/lib/booking";
 import { BookingProvider, BookingWidget, CabinReserveButton } from "@/components/landing/booking";
 import { CenteredAnchors } from "@/components/landing/centered-anchors";
 import { CopyButton } from "@/components/landing/copy-button";
-import { ExperienceGallery } from "@/components/landing/experience-gallery";
 import { HeroParallax, RotatingWords } from "@/components/landing/hero-motion";
-import { Horizon } from "@/components/landing/horizon";
 import { LandingHeader } from "@/components/landing/landing-header";
-import { PoliciesAccordion } from "@/components/landing/policies-accordion";
-import { Section, SectionHeader } from "@/components/landing/section";
+import { Accordion } from "@/components/landing/accordion";
 import { SoaringCondor } from "@/components/landing/soaring-condor";
 import { PhotoLightbox } from "@/components/landing/photo-lightbox";
 import { PhotoSlot } from "@/components/site/photo-slot";
-import { ServiceCard } from "@/components/site/service-card";
+import { CabinRating } from "@/components/reviews/cabin-reviews";
 import { SiteFooterView } from "@/components/site/footer-view";
-import {
-  ArrowDownIcon,
-  ArrowRightIcon,
-  DottedPath,
-  LoginIcon,
-  LogoMark,
-  LogoutIcon,
-  MountainIcon,
-  PawTrail,
-  PhoneIcon,
-  PinIcon,
-  SparkleIcon,
-  WhatsAppFabIcon,
-  WhatsAppIcon,
-} from "@/components/brand/icons";
+import { ArrowRightIcon, LoginIcon, LogoutIcon, PhoneIcon, PinIcon, UsersIcon, WhatsAppFabIcon, WhatsAppIcon } from "@/components/brand/icons";
 import { config, type Cabin } from "@/lib/config";
 import { lines, type SiteConfig, type SiteService, type SiteTexts } from "@/lib/site";
 import { EXPERIENCES } from "@/lib/content";
+import { faqOf } from "@/lib/faq";
+import { serviceIconPath } from "@/lib/service-icons";
 import { cop, dirHref, tel, wa } from "@/lib/format";
 
 // La página de inicio, sin leer datos: la pinta app/page.tsx con lo publicado y app/vista-previa con el borrador del panel.
@@ -69,25 +56,49 @@ function WazeIcon() {
   );
 }
 
-// Cabaña tipo A (techo hasta el suelo, fachada de vidrio triangular y baranda del balcón) frente a un solo nevado.
-function HeroCabinArt() {
+// Los íconos de los servicios (Contenido del sitio → Servicios), en trazo fino.
+function ServiceIcon({ icon, size = 26 }: { icon: string; size?: number }) {
   return (
-    <svg aria-hidden="true" width="76" height="56" viewBox="0 0 76 56" className="flex-none">
-      {/* Nevado y su cumbre */}
-      <path d="M4 54 L46 6 L76 54 Z" className="fill-accent" />
-      <path d="M46 6 L51.6 15 L49.4 14 L47.4 16.8 L45.4 14.3 L43 16.6 L40.8 14.1 L38.1 15 Z" className="fill-card" />
-      {/* Cabaña: techo, marco oscuro y vidrio */}
-      <path d="M9 54 L29 13 L49 54 Z" className="fill-highlight" />
-      <path d="M16 54 L29 27.5 L42 54 Z" className="fill-bg" />
-      <path d="M16 54 L29 27.5 L42 54" fill="none" strokeWidth="1.6" strokeLinejoin="round" className="stroke-card/60" />
-      <path d="M29 32 V54 M22 46 H36" fill="none" strokeWidth="1" className="stroke-card/35" />
-      {/* Baranda del balcón */}
-      <path d="M12 47.5 H46" fill="none" strokeWidth="2.4" strokeLinecap="round" className="stroke-card" />
-      <path d="M16 48 V53 M22 48 V53 M29 48 V53 M36 48 V53 M42 48 V53" fill="none" strokeWidth="1.2" className="stroke-card/80" />
-      <path d="M0 53 H76 V56 H0 Z" className="fill-card" />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="flex-none"
+    >
+      <path d={serviceIconPath(icon)} />
     </svg>
   );
 }
+
+// Encabezado centrado de cada sección: rótulo, título con serifa, una línea dorada y, si hace falta, una frase.
+function Heading({ id, label, title, children }: { id: string; label: string; title: string; children?: ReactNode }) {
+  return (
+    <header className="reveal-on-scroll mx-auto mb-[clamp(28px,4vw,48px)] flex max-w-[680px] flex-col items-center gap-3 text-center">
+      <p className="overline-label">{label}</p>
+      <h2 id={id} className="section-title">
+        {title}
+      </h2>
+      <span aria-hidden="true" className="h-0.5 w-14 bg-highlight" />
+      {children && <p className="mt-1 text-[1.02rem] leading-relaxed text-pretty text-on-light-muted">{children}</p>}
+    </header>
+  );
+}
+
+// Los servicios que resume la portada, por orden de interés; si el equipo los oculta, se completa con los demás.
+const HERO_ICONS = ["montana", "desayuno", "fogata", "mascota"];
+function heroServices(services: SiteService[]) {
+  const included = services.filter((s) => !s.note);
+  const first = HERO_ICONS.flatMap((icon) => included.filter((s) => s.icon === icon).slice(0, 1));
+  return [...first, ...included.filter((s) => !first.includes(s))].slice(0, 4);
+}
+
+const SPACE = "scroll-mt-20 py-[clamp(56px,7vw,104px)]";
 
 export function LandingView({
   cabins,
@@ -105,50 +116,50 @@ export function LandingView({
   const services = allServices.filter((s) => s.visible);
   // La frase resaltada del título y las que la reemplazan una tras otra (Contenido del sitio → Portada).
   const phrases = [texts.hero.highlight, ...lines(texts.hero.words)].filter(Boolean);
+  const experience = (id: string) => ({ ...EXPERIENCES.find((e) => e.id === id)!, src: photos[`exp-${id}`] });
+  // Galería: las fotos pequeñas de la portada y las demás de cada cabaña (su foto principal ya está en la tarjeta).
+  const glimpse = [...new Set([...[1, 2, 3, 4].map((n) => photos[`hero-thumb-${n}`]), ...cabins.flatMap((c) => c.photos.slice(1))].filter(Boolean))].slice(
+    0,
+    6,
+  );
+
   return (
-    // --header-h: alto del encabezado de la portada; la portada ocupa el resto de la primera pantalla.
-    <div id="top" className="@container relative overflow-x-clip [--header-h:82px]">
+    <div id="top" className="@container relative overflow-x-clip bg-card text-on-light">
       <LandingHeader />
       <CenteredAnchors />
 
       <main>
         <BookingProvider cabins={cabins}>
-          {/* Portada */}
-          {/* Portada viva: el cóndor llega y planea en círculos, el título sube palabra por palabra y su segunda línea
-              alterna frases; la foto respira (zoom lento) y, con mouse, todo se desplaza un poco en profundidad.
-              Ocupa toda la primera pantalla junto con el encabezado (como mínimo: si el contenido no cabe, crece). El título,
-              los espacios y las miniaturas también dependen del alto de la ventana, para que quepan en pantallas bajas. */}
+          {/* Portada: la foto a todo el ancho, el título a la izquierda y la barra de reserva montada en el borde. */}
           <HeroParallax
             data-zone="hero"
             aria-label="Presentación"
-            className="relative flex min-h-[calc(100svh-var(--header-h))] flex-wrap-reverse gap-4 gutter-1360 pb-4"
+            className="relative isolate flex min-h-[clamp(600px,calc(100svh-76px),900px)] items-center overflow-hidden bg-cta text-white"
           >
-            <SoaringCondor id="condor-portada" arrive className="absolute top-8 left-[40%] z-3 w-[clamp(160px,26cqi,380px)]" opacity={0.24} />
-            <div className="relative flex min-w-0 flex-[1_1_560px] flex-col justify-between gap-[clamp(20px,4svh,40px)] overflow-hidden rounded-lg bg-surface px-[calc(24px_+_1.5cqi)] py-[min(calc(24px_+_1.5cqi),5svh)]">
-              <DottedPath
-                d="M10 210 C 90 170, 20 90, 120 70 S 250 80, 240 8"
-                width={260}
-                height={220}
-                className="-right-5 bottom-[120px] stroke-on-dark/45 motion-safe:[&_path]:animate-dash-march"
-              />
-              <h1 className="display relative text-[clamp(4rem,min(7.8cqi,calc(16svh-30px)),6.6rem)] leading-[.9] tracking-[.005em]">
-                <span className="flex flex-wrap items-center gap-x-[.3em] gap-y-[.15em]">
-                  <span>
-                    {texts.hero.title.split(" ").map((w, i, all) => (
-                      <span key={i} className="inline-block motion-safe:animate-rise" style={{ animationDelay: `${120 + i * 110}ms` }}>
-                        {w}
-                        {i < all.length - 1 && " "}
-                      </span>
-                    ))}
-                  </span>
-                  <span className="relative inline-flex items-end gap-1.5 font-body text-base leading-[1.3] font-semibold tracking-normal normal-case [animation-delay:600ms] motion-safe:animate-pop-in">
-                    <SparkleIcon className="absolute -top-[18px] left-11 motion-safe:animate-twinkle" />
-                    <HeroCabinArt />
-                    {texts.hero.badge && <span className="max-w-[19ch] rounded-sm bg-card px-3 py-2 text-[.78rem] text-on-light">{texts.hero.badge}</span>}
-                  </span>
-                </span>
+            <div className="absolute inset-0 -z-20 transition-[translate] duration-1000 ease-out" style={{ translate: "calc(var(--hx, 0) * 8px) 0" }}>
+              <div className="absolute -inset-x-3 inset-y-0 [&_img]:object-[50%_12%]">
+                <PhotoSlot id="hero-main" src={photos["hero-main"]} sizes="(min-aspect-ratio: 1/1) 100vw, 160vw" preload />
+              </div>
+            </div>
+            {/* Velos: oscurecen el menú, el lado del texto y el borde de la barra; la montaña queda limpia. */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 -z-10 bg-[linear-gradient(to_bottom,rgb(20_14_8/0.62),transparent_26%,transparent_62%,rgb(20_14_8/0.5)),linear-gradient(to_right,rgb(20_14_8/0.74),rgb(20_14_8/0.42)_45%,rgb(20_14_8/0.06)_78%)]"
+            />
+            <SoaringCondor
+              id="condor-portada"
+              arrive
+              fill="fill-white"
+              className="absolute top-[20%] right-[12%] -z-10 w-[clamp(80px,11cqi,160px)]"
+              opacity={0.6}
+              depth={0.6}
+            />
+            <div className="w-full gutter-1180 pt-[104px] pb-[136px]">
+              {texts.hero.badge && <p className="text-[.82rem] font-bold tracking-[.2em] uppercase motion-safe:animate-rise">{texts.hero.badge}</p>}
+              <h1 className="mt-4 max-w-[13ch] font-title text-[clamp(2.9rem,7.4cqi,6rem)] leading-[1.02]">
+                <span className="block [animation-delay:100ms] motion-safe:animate-rise">{texts.hero.title}</span>
                 {texts.hero.highlight && (
-                  <span className="block pt-4 text-accent">
+                  <span className="block whitespace-nowrap text-highlight [text-shadow:0_2px_24px_rgb(20_14_8/0.55)]">
                     {/* Los lectores de pantalla leen siempre la frase del panel; las que se alternan son decorativas. */}
                     <span className="sr-only">{texts.hero.highlight}</span>
                     <span aria-hidden="true">
@@ -157,283 +168,327 @@ export function LandingView({
                   </span>
                 )}
               </h1>
-              <div className="relative flex flex-wrap items-center justify-between gap-6 [animation-delay:700ms] motion-safe:animate-rise">
-                <p className="max-w-[47ch] text-pretty text-on-dark-muted">{texts.hero.description}</p>
-                <a href="#reserva" className="group btn btn-cta min-h-14 gap-3.5 py-1.5 pr-1.5 pl-[26px] font-bold whitespace-nowrap">
-                  Reservar ahora
-                  <span className="grid size-11 place-items-center rounded-full bg-card text-on-light transition-transform duration-300 group-hover:scale-110">
-                    <ArrowRightIcon className="motion-safe:animate-nudge" />
-                  </span>
-                </a>
-              </div>
-              <div className="relative grid grid-cols-4 gap-3">
-                {["hero-thumb-1", "hero-thumb-2", "hero-thumb-3", "hero-thumb-4"].map((id, i) => (
-                  <div
-                    key={id}
-                    style={{ animationDelay: `${850 + i * 110}ms` }}
-                    className="relative aspect-[1/1.1] max-h-[12svh] w-full overflow-hidden rounded-md bg-bg transition-transform duration-500 hover:-translate-y-1 motion-safe:animate-rise [&_img]:transition-transform [&_img]:duration-700 hover:[&_img]:scale-110"
-                  >
-                    <PhotoSlot id={id} src={photos[id]} sizes="(min-width: 1088px) 200px, 25vw" eager zoom />
-                  </div>
-                ))}
-              </div>
-            </div>
-            {/* Alto mínimo solo para cuando va encima del texto (pantallas angostas): al lado, se estira al alto de la portada. */}
-            <div className="relative min-h-[clamp(320px,min(46cqi,60svh),700px)] min-w-0 flex-[1_1_480px] overflow-hidden rounded-lg bg-surface">
-              <div
-                className="absolute inset-0 transition-[translate] duration-1000 ease-out motion-safe:animate-ken-burns"
-                style={{ translate: "calc(var(--hx, 0) * 14px) calc(var(--hy, 0) * 10px)" }}
+              <p className="mt-5 max-w-[46ch] text-[clamp(1rem,1.5cqi,1.15rem)] leading-relaxed text-pretty [animation-delay:300ms] motion-safe:animate-rise">
+                {texts.hero.description}
+              </p>
+              <ul
+                aria-label="Incluido en tu estadía"
+                className="mt-9 hidden flex-wrap gap-x-10 gap-y-5 [animation-delay:450ms] motion-safe:animate-rise sm:flex"
               >
-                <PhotoSlot id="hero-main" src={photos["hero-main"]} sizes="(min-width: 1392px) 720px, (min-width: 1088px) 50vw, 100vw" preload zoom />
-              </div>
-              {/* Otro cóndor, lejos, sobre el cielo de la foto. */}
-              <SoaringCondor
-                id="condor-lejano"
-                className="absolute top-[9%] right-[22%] z-2 w-[clamp(54px,6cqi,92px)]"
-                opacity={0.55}
-                depth={0.5}
-                offset={0.45}
-                slow={1.6}
-              />
+                {heroServices(services).map((s) => (
+                  <li key={s.id} className="flex max-w-[15ch] flex-col gap-2.5 text-[.9rem] leading-snug font-semibold">
+                    <span className="text-highlight">
+                      <ServiceIcon icon={s.icon} size={30} />
+                    </span>
+                    {s.title}
+                  </li>
+                ))}
+              </ul>
             </div>
           </HeroParallax>
 
           <BookingWidget />
 
-          {/* Recorrido de la página (sistema de components/landing/section.tsx):
-              Portada → Reserva → Cabañas (valle) → Servicios (crema) → Experiencias → Ubicación (valle)
-              → Antes de venir → Contacto → pie de página (noche). */}
-          <div aria-hidden="true" className="gutter-1360 pt-6">
-            <PawTrail variant="a" className="ml-auto" />
-          </div>
-
           {/* Cabañas */}
-          {/* Pantalla completa: la foto de cada cabaña y los textos se ajustan al alto de la ventana para que la sección
-              quepa en una pantalla (como mínimo; con muchas cabañas o textos largos, crece). */}
-          <Section id="cabanas" data-zone="cabanas" tone="deep" labelledBy="cabanas-title" fit>
-            <DottedPath d="M-10 150 C 60 140, 30 60, 110 60 S 190 20, 170 0" width={200} height={160} className="-top-14 left-0 stroke-on-dark/30" />
-            <SectionHeader
-              id="cabanas-title"
-              fit
-              kicker="Elige la tuya"
-              title="Nuestras cabañas"
-              accent="tipo chalet"
-              subtitle="Cabañas tipo chalet con vista al Nevado del Ruiz. Compara y elige la que mejor se ajusta a tu grupo: el precio se calcula al instante con tus fechas."
-            >
-              <a href="#servicios" className="group btn btn-surface min-h-11 px-[20px] text-[.92rem] font-bold">
-                Todas las cabañas incluyen
-                <ArrowDownIcon className="transition-transform duration-300 group-hover:translate-y-0.5" />
-              </a>
-            </SectionHeader>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
-              {/* Cada tarjeta aparece al llegar con el scroll (la de al lado, un instante después); al pasar el mouse se
-                  eleva y su foto se acerca despacio. */}
-              {cabins.map((c, i) => {
-                return (
-                  <article
-                    key={c.id}
-                    className={`reveal-on-scroll reveal-tall group flex flex-col gap-[clamp(10px,2svh,16px)] rounded-lg bg-card p-3 text-on-light transition duration-250 hover:-translate-y-1.5 hover:shadow-card ${i % 2 ? "[--reveal-after:64px]" : ""}`}
-                  >
-                    <div className="relative aspect-4/3 max-h-[26svh] w-full overflow-hidden rounded-md bg-card-muted">
-                      <div className="absolute inset-0 transition-transform duration-[1.4s] ease-out group-hover:scale-[1.04]">
-                        <PhotoSlot
-                          src={c.photos[0]}
-                          alt={c.full}
-                          placeholder={`Foto real: ${c.full.toLowerCase()}`}
-                          sizes="(min-width: 1392px) 660px, (min-width: 888px) 50vw, 100vw"
-                          zoom
-                        />
-                      </div>
-                      {c.badge && (
-                        <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-highlight px-3.5 py-[7px] text-[.8rem] font-extrabold text-on-light">
-                          {c.badge}
-                        </span>
-                      )}
+          <section id="cabanas" data-zone="cabanas" aria-labelledby="cabanas-title" className={`${SPACE} gutter-1180`}>
+            <Heading id="cabanas-title" label="Elige la tuya" title="Nuestras cabañas tipo chalet">
+              Compara y elige la que mejor se ajusta a tu grupo: el precio se calcula al instante con tus fechas.
+            </Heading>
+            <ul className={`grid gap-6 ${cabins.length > 2 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"}`}>
+              {cabins.map((c, i) => (
+                <li
+                  key={c.id}
+                  className={`reveal-on-scroll reveal-tall group flex min-w-0 flex-col overflow-hidden rounded-md bg-white text-on-light shadow-[0_1px_2px_rgb(0_0_0/0.06),0_24px_44px_-34px_rgb(0_0_0/0.5)] ring-1 ring-on-light/8 ${i % 2 ? "[--reveal-after:64px]" : ""}`}
+                >
+                  <div className="relative aspect-4/3 overflow-hidden bg-card-muted">
+                    <div className="absolute inset-0 transition-transform duration-[1.4s] ease-out group-hover:scale-[1.04]">
+                      <PhotoSlot
+                        src={c.photos[0]}
+                        alt={c.full}
+                        placeholder={`Foto real: ${c.full.toLowerCase()}`}
+                        sizes={
+                          cabins.length > 2
+                            ? "(min-width: 1024px) 380px, (min-width: 768px) 50vw, 100vw"
+                            : "(min-width: 1180px) 580px, (min-width: 768px) 50vw, 100vw"
+                        }
+                        zoom
+                      />
                     </div>
-                    <div className="flex flex-col gap-[clamp(8px,1.6svh,12px)] px-2 pb-2">
-                      <h3 className="display text-[clamp(1.9rem,4.6svh,2.4rem)] leading-none">{c.full}</h3>
-                      {c.description && <p className="max-w-[60ch] text-[.95rem] text-pretty">{c.description}</p>}
-                      {c.features.length > 0 && (
-                        <ul aria-label={`Características de ${c.full}`} className="flex flex-wrap gap-1.5">
-                          {c.features.map((f) => (
-                            <li key={f} className="rounded-full bg-card-muted px-3 py-1 text-[.82rem] font-semibold">
-                              {f}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      <div className="flex flex-wrap items-end justify-between gap-4">
-                        <dl className="grid grid-cols-[auto_auto] gap-x-[18px] gap-y-1.5 text-[.92rem]">
-                          <dt className="font-medium">{c.tiers ? `Noche para ${c.fromGuests ?? 2}` : "Noche en pareja"}</dt>
-                          <dd className="text-[1.1rem] font-extrabold">{cop(c.couple)}</dd>
-                          {c.tiers ? (
-                            <>
-                              <dt className="font-medium">Por personas</dt>
-                              <dd className="max-w-[26ch] font-bold">{personRatesText(c.tiers)}</dd>
-                            </>
-                          ) : (
-                            <>
-                              <dt className="font-medium">Persona adicional</dt>
-                              <dd className="font-bold">{cop(c.extra)}</dd>
-                            </>
-                          )}
-                          <dt className="font-medium">Capacidad</dt>
-                          <dd className="font-bold">Máximo {c.max} personas</dd>
-                        </dl>
-                        <CabinReserveButton cabin={c.id} />
-                      </div>
+                    <span className="pointer-events-none absolute top-4 left-4 rounded-sm bg-cta px-3.5 py-2 text-[.95rem] font-bold text-cta-text tabular-nums">
+                      {cop(c.couple)} <span className="text-[.82rem] font-medium">/ noche</span>
+                    </span>
+                    <span className="pointer-events-none absolute top-4 right-4 flex items-center gap-1.5 rounded-sm bg-black/55 px-3 py-2 text-[.88rem] font-bold text-white backdrop-blur-sm">
+                      <UsersIcon size={16} />
+                      <span className="sr-only">Máximo </span>
+                      {c.max}
+                      <span className="sr-only"> personas</span>
+                    </span>
+                    {c.badge && (
+                      <span className="pointer-events-none absolute bottom-4 left-4 rounded-sm bg-highlight px-3 py-1.5 text-[.82rem] font-bold text-on-light">
+                        {c.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col gap-4 p-[clamp(20px,2.4cqi,28px)]">
+                    <div>
+                      <h3 className="font-title text-[clamp(1.5rem,2.4cqi,1.9rem)] leading-tight">{c.full}</h3>
+                      <CabinRating cabinId={c.id} name={c.full} />
+                      {c.description && <p className="mt-2 text-[.98rem] leading-relaxed text-pretty text-on-light-muted">{c.description}</p>}
                     </div>
-                  </article>
-                );
-              })}
-            </div>
-          </Section>
+                    {c.features.length > 0 && (
+                      <ul aria-label={`Características de ${c.full}`} className="flex flex-wrap gap-1.5">
+                        {c.features.map((f) => (
+                          <li key={f} className="rounded-sm bg-card-muted px-2.5 py-1 text-[.84rem] font-medium">
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-t border-on-light/10 pt-4">
+                      <p className="max-w-[34ch] text-[.9rem] leading-snug text-on-light-muted">
+                        {c.tiers
+                          ? `Precio por noche: ${personRatesText(c.tiers)}.`
+                          : `Precio en pareja. Persona adicional: ${cop(c.extra)} por noche, hasta ${c.max}.`}
+                      </p>
+                      <CabinReserveButton cabin={c.id} />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
         </BookingProvider>
 
-        {/* Servicios: la única sección clara; las tarjetas oscuras resaltan sobre el crema. */}
-        <Section id="servicios" data-zone="servicios" tone="light" labelledBy="servicios-title">
-          <SectionHeader
-            id="servicios-title"
-            tone="light"
-            kicker="Incluido en tu estadía"
-            title="Servicios"
-            accent="incluidos"
-            subtitle="Lo que encuentras al llegar. Lo marcado como adicional se cotiza aparte."
-          />
-          {/* Servicios del panel (Contenido del sitio → Servicios); cada tarjeta aparece al llegar con el scroll. */}
-          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] sm:gap-3.5">
-            {services.map((s, i) => (
-              <li key={s.id} className="reveal-on-scroll text-on-dark">
-                <ServiceCard s={s} index={i} />
+        {/* Servicios: íconos en círculos, sin tarjetas. Los de valor adicional llevan su etiqueta. */}
+        <section id="servicios" data-zone="servicios" aria-labelledby="servicios-title" className={`${SPACE} bg-card-muted/55`}>
+          <div className="gutter-1180">
+            <Heading id="servicios-title" label="Incluido en tu estadía" title="Todo listo para cuando llegues">
+              Lo que encuentras en El Cóndor. Lo marcado como adicional se cotiza aparte.
+            </Heading>
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {services.map((s) => (
+                <li key={s.id} className="reveal-on-scroll flex flex-col items-center gap-3 text-center">
+                  <span className="grid size-[72px] place-items-center rounded-full border border-highlight bg-card text-[color-mix(in_srgb,var(--color-accent)_62%,var(--color-on-light))]">
+                    <ServiceIcon icon={s.icon} size={30} />
+                  </span>
+                  <h3 className="max-w-[18ch] text-[.96rem] leading-snug font-semibold text-balance">{s.title}</h3>
+                  {s.description && <p className="max-w-[24ch] text-[.88rem] leading-snug text-on-light-muted">{s.description}</p>}
+                  {s.note && <span className="rounded-sm bg-highlight px-2.5 py-0.5 text-[.78rem] font-bold text-on-light">{s.note}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* Experiencias: dos fotos grandes de lado a lado y tres más abajo. */}
+        <section id="experiencias" data-zone="experiencias" aria-labelledby="experiencias-title" className={SPACE}>
+          <div className="gutter-1180">
+            <Heading id="experiencias-title" label="Lo que te espera" title="Alta montaña frente al nevado">
+              Naturaleza alrededor de tu cabaña: el nevado, la cascada, las aves y el fuego de la noche.
+            </Heading>
+          </div>
+          <ul className="grid gap-1.5 md:grid-cols-6">
+            {["fogata", "malla", "vista", "aves", "sendero"].map(experience).map((e, i) => (
+              <li key={e.id} className={`group relative isolate overflow-hidden bg-cta text-white ${i < 2 ? "md:col-span-3" : "md:col-span-2"}`}>
+                <div className={`relative ${i < 2 ? "aspect-[4/3] md:aspect-[16/10]" : "aspect-[4/3]"}`}>
+                  <div className="absolute inset-0 transition-transform duration-[1.4s] ease-out group-hover:scale-[1.04]">
+                    <PhotoSlot id={`exp-${e.id}`} src={e.src} sizes={i < 2 ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 768px) 34vw, 100vw"} zoom />
+                  </div>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-linear-to-t from-[rgb(20_14_8/0.82)] via-[rgb(20_14_8/0.2)] to-transparent"
+                  />
+                  <div
+                    className={`pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1.5 ${i < 2 ? "p-[clamp(22px,3.4cqi,44px)]" : "p-[clamp(20px,2.2cqi,30px)]"}`}
+                  >
+                    <h3 className={`font-title leading-tight ${i < 2 ? "text-[clamp(1.6rem,3cqi,2.5rem)]" : "text-[clamp(1.35rem,1.9cqi,1.6rem)]"}`}>
+                      {e.label}
+                    </h3>
+                    <p className="max-w-[40ch] text-[.98rem] leading-snug text-white/88">{e.text}</p>
+                  </div>
+                </div>
               </li>
             ))}
           </ul>
-        </Section>
+        </section>
 
-        {/* Experiencias: composición abierta, la galería a todo el ancho del contenido. */}
-        <Section id="experiencias" data-zone="experiencias" labelledBy="experiencias-title" fit>
-          <SectionHeader
-            id="experiencias-title"
-            fit
-            kicker="Lo que te espera"
-            title="Alta montaña"
-            accent="frente al nevado"
-            subtitle="Naturaleza de alta montaña alrededor de tu cabaña: el nevado, la cascada, las aves y el fuego de la noche."
-          />
-          <ExperienceGallery items={EXPERIENCES.map((e) => ({ ...e, src: photos[`exp-${e.id}`] }))} />
-        </Section>
+        {/* Galería */}
+        {glimpse.length > 2 && (
+          <section aria-labelledby="galeria-title" className="pb-[clamp(56px,7vw,104px)]">
+            <div className="gutter-1180">
+              <Heading id="galeria-title" label="Galería" title="Un vistazo a El Cóndor" />
+            </div>
+            <ul className="no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 lg:justify-center">
+              {glimpse.map((src, i) => (
+                <li
+                  key={src}
+                  className="group relative aspect-[4/5] w-[min(62vw,230px)] flex-none snap-center overflow-hidden rounded-sm bg-card-muted lg:w-auto lg:max-w-[290px] lg:flex-1"
+                >
+                  <div className="absolute inset-0 transition-transform duration-[1.4s] ease-out group-hover:scale-[1.05]">
+                    <PhotoSlot src={src} alt={`Foto ${i + 1} de las cabañas`} sizes="290px" zoom />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
-        {/* Horizonte: la cordillera y el nevado entre niebla, antes de bajar al valle de «Así se llega». */}
-        <Horizon />
+        {/* Ocasiones especiales: la decoración se pide al reservar (valor adicional). */}
+        <section aria-labelledby="ocasion-title" className="gutter-1280">
+          <div className="relative isolate overflow-hidden rounded-md bg-cta text-cta-text">
+            <div aria-hidden="true" className="absolute inset-y-0 right-0 -z-10 w-full md:w-3/5 [&_img]:object-[50%_30%]">
+              {photos["hero-main"] && <PhotoSlot src={photos["hero-main"]} alt="" sizes="(min-width: 768px) 60vw, 100vw" />}
+              <span className="absolute inset-0 bg-linear-to-r from-cta via-cta/80 to-cta/25 max-md:bg-cta/80" />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6 px-[clamp(22px,4.5cqi,60px)] py-[clamp(32px,4.5cqi,56px)]">
+              <div className="max-w-[46ch]">
+                <h2 id="ocasion-title" className="font-title text-[clamp(1.7rem,3cqi,2.4rem)] leading-tight">
+                  ¿Vienes a celebrar algo?
+                </h2>
+                <p className="mt-2 leading-relaxed">
+                  Decoramos tu cabaña para aniversarios, cumpleaños o pedidas de mano. Es un servicio de valor adicional que eliges al reservar.
+                </p>
+              </div>
+              <Link href="/reservar?deco=1" className="btn btn-card min-h-[54px] rounded-sm px-7 font-bold">
+                Reservar con decoración
+                <ArrowRightIcon />
+              </Link>
+            </div>
+          </div>
+        </section>
 
-        {/* Ubicación */}
-        <Section id="ubicacion" data-zone="ubicacion" tone="deep" labelledBy="ubicacion-title" fit>
-          <SectionHeader
-            id="ubicacion-title"
-            fit
-            kicker="Así se llega"
-            title="En Murillo"
-            accent="el pueblo más alto del Tolima"
-            breakTitle
-            subtitle="Abre la ruta en Google Maps o Waze desde donde estés, o copia la dirección para compartirla."
-          />
-          <div className="flex flex-wrap gap-4">
-            {/* Mapa con etiquetas flotantes */}
-            <div className="reveal-on-scroll relative min-h-[320px] min-w-0 flex-[1.4_1_480px] overflow-hidden rounded-lg bg-surface ring-1 ring-on-dark/10 sm:min-h-[clamp(320px,50svh,460px)]">
+        {/* Antes de venir: horarios y políticas */}
+        <section
+          id="antes-de-venir"
+          aria-labelledby="pol-title"
+          className={`${SPACE} grid items-start gap-x-16 gap-y-10 gutter-1180 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]`}
+        >
+          <div data-zone="horarios" className="flex flex-col gap-6 lg:sticky lg:top-28">
+            <header className="flex flex-col items-start gap-3">
+              <p className="overline-label">Antes de venir</p>
+              <h2 id="pol-title" className="section-title">
+                Horarios y políticas
+              </h2>
+              <span aria-hidden="true" className="h-0.5 w-14 bg-highlight" />
+              <p className="mt-1 max-w-[44ch] leading-relaxed text-on-light-muted">Lo que conviene saber para que tu llegada sea tranquila.</p>
+            </header>
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+              {[
+                ["Check-in", site.checkIn, <LoginIcon key="i" size={22} />],
+                ["Check-out", site.checkOut, <LogoutIcon key="o" size={22} />],
+              ].map(([label, value, icon]) => (
+                <div key={label as string} className="flex items-center gap-4 rounded-sm bg-card-muted/70 px-5 py-4">
+                  <span aria-hidden="true" className="text-[color-mix(in_srgb,var(--color-accent)_62%,var(--color-on-light))]">
+                    {icon}
+                  </span>
+                  <div>
+                    <dt className="text-[.86rem] font-semibold text-on-light-muted">{label}</dt>
+                    <dd className="text-[1.08rem] font-bold">{value}</dd>
+                  </div>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div data-zone="politicas">
+            <Accordion id="pol" items={site.policies} auto />
+          </div>
+        </section>
+
+        {/* Preguntas frecuentes */}
+        <section
+          id="preguntas"
+          aria-labelledby="faq-title"
+          className="grid scroll-mt-20 items-start gap-x-16 gap-y-8 gutter-1180 pb-[clamp(56px,7vw,104px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]"
+        >
+          <header className="flex flex-col items-start gap-3 lg:sticky lg:top-28">
+            <p className="overline-label">Resolvemos tus dudas</p>
+            <h2 id="faq-title" className="section-title">
+              Preguntas frecuentes
+            </h2>
+            <span aria-hidden="true" className="h-0.5 w-14 bg-highlight" />
+            <p className="mt-1 leading-relaxed text-on-light-muted">Lo que más nos preguntan antes de venir.</p>
+            <a
+              href={wa(site.whatsapp, "Hola, tengo una pregunta sobre las cabañas.")}
+              target="_blank"
+              rel="noopener"
+              className="group inline-flex min-h-11 items-center gap-2.5 font-bold underline decoration-highlight decoration-2 underline-offset-6"
+            >
+              ¿Otra duda? Escríbenos
+              <ArrowRightIcon className="transition-transform duration-200 group-hover:translate-x-1" />
+            </a>
+          </header>
+          <Accordion id="faq" items={faqOf({ site, texts, services, cabins })} />
+        </section>
+
+        {/* Contacto y ubicación en una sola tarjeta (como la de celebraciones): datos, foto y mapa. */}
+        <div className="gutter-1280 pb-[clamp(56px,7vw,104px)]">
+          <div className="grid overflow-hidden rounded-md bg-card-muted/55 ring-1 ring-on-light/8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.85fr)_minmax(0,1.3fr)]">
+            <section
+              id="contacto"
+              data-zone="contacto"
+              aria-labelledby="contact-title"
+              className="scroll-mt-24 px-[clamp(22px,4cqi,52px)] py-[clamp(36px,4.4cqi,60px)] lg:pr-8"
+            >
+              <p className="overline-label">Atención familiar</p>
+              <h2 id="contact-title" className="section-title mt-3">
+                Hablemos de tu viaje
+              </h2>
+              <p className="mt-3 max-w-[44ch] leading-relaxed text-on-light-muted">Resolvemos contigo fechas, cabañas, mascotas o una ocasión especial.</p>
+              <ul className="mt-6 flex flex-col">
+                {site.phones.map((p) => (
+                  <li key={p}>
+                    <a
+                      href={tel(p)}
+                      className="flex min-h-12 items-center gap-3.5 text-[1.05rem] font-semibold tabular-nums underline-offset-4 hover:underline"
+                    >
+                      <PhoneIcon size={18} />
+                      {p}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <a
+                href={wa(site.whatsapp, "Hola, quiero información para reservar.")}
+                target="_blank"
+                rel="noopener"
+                className="btn btn-cta mt-5 min-h-[52px] gap-2.5 rounded-sm px-6 font-bold"
+              >
+                <WhatsAppIcon size={20} />
+                Escribir por WhatsApp
+              </a>
+            </section>
+            <div className="relative min-h-[260px] overflow-hidden">
+              <PhotoSlot id="contact" src={photos.contact} sizes="(min-width: 1024px) 25vw, 100vw" zoom />
+            </div>
+            <section id="ubicacion" data-zone="ubicacion" aria-labelledby="ubicacion-title" className="relative flex scroll-mt-20 flex-col">
               <iframe
                 title={`Mapa de ubicación de ${config.name}`}
                 src={`https://maps.google.com/maps?q=${config.lat},${config.lng}&z=15&output=embed`}
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-                className="absolute inset-0 size-full border-0"
+                className="block min-h-[300px] w-full flex-1 border-0"
               />
-              <span className="pointer-events-none absolute top-4 left-4 flex items-center gap-2 rounded-full bg-card px-3.5 py-2 text-[.85rem] font-extrabold text-on-light shadow-card">
-                <span className="relative grid size-2.5 place-items-center">
-                  <span className="absolute inset-0 rounded-full bg-error motion-safe:animate-ping" />
-                  <span className="size-2.5 rounded-full bg-error" />
-                </span>
-                Murillo, Tolima
-              </span>
-              <span className="pointer-events-none absolute bottom-4 left-4 rounded-full bg-bg/85 px-3 py-1.5 text-[.75rem] font-bold tracking-wide text-card tabular-nums backdrop-blur">
-                {Math.abs(config.lat).toFixed(4)}° {config.lat >= 0 ? "N" : "S"} · {Math.abs(config.lng).toFixed(4)}° {config.lng >= 0 ? "E" : "O"}
-              </span>
-            </div>
-
-            {/* Tarjeta de ruta: la ilustración se dibuja al llegar con el scroll y un punto recorre el camino. */}
-            <div className="reveal-on-scroll flex min-w-0 flex-[1_1_360px] flex-col gap-[clamp(12px,2.4svh,20px)] overflow-hidden rounded-lg bg-card text-on-light">
-              {/* En pantallas bajas la ilustración se recorta por arriba (cielo) para que la sección quepa. */}
-              <svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true" className="block aspect-[400/170] max-h-[20svh] w-full">
-                <rect width="400" height="170" className="fill-card-muted" />
-                <path d="M0 170V112l48-30 34 18 46-46 40 34 30-18 52 50 38-36 46 32 30-22 36 30v46z" className="fill-accent/35" />
-                <path d="M228 170 282 64q8-10 18-12h16q10 2 18 12l52 106z" className="fill-accent/60" />
-                <path d="M282 64q8-10 18-12h16q10 2 18 12l-8 8-8-7-8 9-8-8-8 8-8-7-8 6z" className="fill-card" />
-                <path d="M0 170v-28c50-12 110 8 170-4s130 6 230-6v38z" className="fill-bg" />
-                <defs>
-                  <mask id="ruta-mascara">
-                    <path
-                      d="M34 148C90 150 96 112 148 116s70 26 110-6 54-40 86-36"
-                      fill="none"
-                      stroke="white"
-                      strokeWidth="10"
-                      pathLength={1}
-                      className="draw-on-scroll"
-                    />
-                  </mask>
-                </defs>
-                <path
-                  id="ruta"
-                  d="M34 148C90 150 96 112 148 116s70 26 110-6 54-40 86-36"
-                  fill="none"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray="1 9"
-                  mask="url(#ruta-mascara)"
-                  className="stroke-highlight"
-                />
-                <circle r="6" className="fill-highlight motion-reduce:hidden">
-                  <animateMotion dur="5s" repeatCount="indefinite" rotate="auto" keyPoints="0;1;1" keyTimes="0;0.8;1" calcMode="linear">
-                    <mpath href="#ruta" />
-                  </animateMotion>
-                </circle>
-                <g transform="translate(34 148)">
-                  <circle r="9" className="fill-bg" />
-                  <circle r="3.5" className="fill-card" />
-                </g>
-                <text x="18" y="132" className="fill-on-light font-body text-[12px] font-extrabold">
-                  Tú
-                </text>
-                <g transform="translate(344 74)">
-                  <path d="M0 0c-9-11-14-17-14-24a14 14 0 0 1 28 0c0 7-5 13-14 24z" className="fill-bg" />
-                  <circle cy="-24" r="5" className="fill-card" />
-                </g>
-              </svg>
-              <div className="flex flex-1 flex-col gap-[clamp(12px,2.4svh,20px)] px-7 pb-[clamp(18px,3.5svh,28px)]">
-                <div className="flex items-start gap-3.5">
-                  <span aria-hidden="true" className="grid size-12 flex-none place-items-center rounded-full bg-cta text-cta-text">
-                    <PinIcon size={22} stroke={2} />
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="text-[.8rem] font-extrabold tracking-[.1em] uppercase">Dirección</h3>
-                    <p className="mt-1 text-[1.1rem] font-bold">{config.address}</p>
-                  </div>
-                </div>
-                {texts.location.note && (
-                  <p className="flex items-center gap-2.5 rounded-md bg-card-muted px-[18px] py-3.5 font-semibold">
-                    <MountainIcon size={22} />
-                    {texts.location.note}
+              <div className="flex flex-col gap-4 bg-white p-[clamp(20px,2.4cqi,30px)]">
+                <div>
+                  <h2 id="ubicacion-title" className="font-title text-[1.55rem] leading-tight">
+                    En Murillo, el pueblo más alto del Tolima
+                  </h2>
+                  <p className="mt-2 flex items-start gap-2 font-semibold">
+                    <PinIcon size={18} className="mt-0.5 flex-none" />
+                    {config.address}
                   </p>
-                )}
-                <div className="mt-auto flex flex-wrap gap-2.5">
-                  <a href={dirHref()} target="_blank" rel="noopener" className="group btn btn-cta min-h-[52px] gap-2.5 px-6">
-                    <PinIcon size={18} />
+                  {texts.location.note && <p className="mt-1 text-[.95rem] text-on-light-muted">{texts.location.note}</p>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a href={dirHref()} target="_blank" rel="noopener" className="btn btn-cta min-h-12 gap-2 rounded-sm px-5 font-bold">
                     Google Maps
-                    <ArrowRightIcon className="transition-transform group-hover:translate-x-1" />
+                    <ArrowRightIcon />
                   </a>
                   <a
                     href={`https://waze.com/ul?ll=${config.lat},${config.lng}&navigate=yes`}
                     target="_blank"
                     rel="noopener"
-                    className="btn btn-outline-light min-h-[52px] gap-2 px-5 font-bold hover:bg-card-muted"
+                    className="btn btn-cta min-h-12 gap-2 rounded-sm px-5 font-bold"
                   >
                     <WazeIcon />
                     Waze
@@ -441,154 +496,27 @@ export function LandingView({
                   <CopyButton
                     text={config.address}
                     label="Copiar dirección"
-                    className="btn min-h-[52px] gap-2 px-4 font-bold text-on-light underline-offset-4 hover:underline"
+                    className="btn min-h-12 gap-2 px-3 font-bold text-on-light underline-offset-4 hover:underline"
                   />
                 </div>
               </div>
-            </div>
+            </section>
           </div>
-        </Section>
-
-        {/* Antes de venir: horarios y preguntas frecuentes juntos. A la izquierda el encabezado y los horarios
-            (fijos al hacer scroll en pantallas anchas); a la derecha, las preguntas. */}
-        <Section id="antes-de-venir" labelledBy="pol-title" className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
-          <div data-zone="horarios" className="flex flex-col gap-6 lg:sticky lg:top-8">
-            <SectionHeader
-              id="pol-title"
-              layout="stack"
-              kicker="Antes de venir"
-              title="Horarios"
-              accent="y políticas"
-              breakTitle
-              subtitle="Lo que conviene saber para que tu llegada sea tranquila. ¿Tienes otra duda? Escríbenos."
-            >
-              <a href={wa(site.whatsapp)} target="_blank" rel="noopener" className="btn btn-card min-h-12 gap-2 px-[22px] font-bold">
-                <WhatsAppIcon />
-                Escribir por WhatsApp
-              </a>
-            </SectionHeader>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                ["Check-in", site.checkIn, <LoginIcon key="i" size={22} />],
-                ["Check-out", site.checkOut, <LogoutIcon key="o" size={22} />],
-              ].map(([label, value, icon], i) => (
-                <div
-                  key={label as string}
-                  className={`reveal-on-scroll flex flex-col gap-3 rounded-lg bg-card p-5 text-on-light ${i ? "[--reveal-after:48px]" : ""}`}
-                >
-                  <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-cta text-cta-text">
-                    {icon}
-                  </span>
-                  <div>
-                    <h3 className="text-[.75rem] font-extrabold tracking-[.12em] uppercase">{label}</h3>
-                    <p className="display mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-none normal-case">{value}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div data-zone="politicas">
-            <PoliciesAccordion policies={site.policies} />
-          </div>
-        </Section>
-
-        {/* Contacto */}
-        {/* Contacto: sobrio y elegante. Foto enmarcada con una leyenda de vidrio; al lado, cada canal como una fila
-            (ícono, qué es, número y una flecha que se desliza al pasar el mouse). Sin animaciones que llamen la atención. */}
-        <Section id="contacto" data-zone="contacto" labelledBy="contact-title">
-          <div className="reveal-on-scroll relative isolate grid gap-3 overflow-hidden rounded-lg bg-surface p-3 text-on-dark md:grid-cols-[1fr_1.15fr]">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 600 120"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-24 w-full fill-bg/45"
-            >
-              <path d="M0 120V84l70-30 50 22 80-46 60 40 50-24 90 42 70-36 60 26 70-30v72z" />
-            </svg>
-
-            <figure className="group relative min-h-[260px] overflow-hidden rounded-md bg-bg md:min-h-[400px]">
-              <div className="absolute inset-0 transition-transform duration-[1.6s] ease-out group-hover:scale-[1.04]">
-                <PhotoSlot id="contact" src={photos.contact} sizes="(min-width: 1392px) 620px, (min-width: 768px) 45vw, 100vw" zoom />
-              </div>
-              <span aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-black/55 via-black/5 to-transparent" />
-              <figcaption className="absolute inset-x-4 bottom-4 flex items-center gap-3 rounded-xl bg-bg/55 px-4 py-3 ring-1 ring-card/15 backdrop-blur-md">
-                <span className="grid size-10 flex-none place-items-center rounded-full border-2 border-on-dark">
-                  <LogoMark size={30} />
-                </span>
-                <span className="flex min-w-0 flex-col leading-tight">
-                  <span className="font-script text-[1.25rem] text-card">Te esperamos en la montaña</span>
-                  <span className="text-[.8rem] font-semibold text-on-dark-muted">Murillo, Tolima · frente al Nevado del Ruiz</span>
-                </span>
-              </figcaption>
-            </figure>
-
-            <div className="flex flex-col justify-center gap-7 px-[calc(12px_+_1.5cqi)] py-[calc(16px_+_1.5cqi)]">
-              <div className="flex flex-col gap-3">
-                <p className="kicker">
-                  <SparkleIcon />
-                  Atención familiar
-                </p>
-                <h2 id="contact-title" className="display text-[clamp(2.6rem,4.6cqi,4.4rem)] leading-[.92]">
-                  Contacto <span className="text-accent">directo</span>
-                </h2>
-                <p className="max-w-[46ch] text-on-dark-muted">
-                  Será un placer atenderte. Resolvemos contigo fechas, cabañas, mascotas o una ocasión especial.
-                </p>
-              </div>
-              <ul className="flex flex-col">
-                {[
-                  {
-                    href: wa(site.whatsapp, "Hola, quiero información para reservar."),
-                    external: true,
-                    icon: <WhatsAppIcon size={20} />,
-                    label: "WhatsApp",
-                    value: "Escríbenos un mensaje",
-                    strong: true,
-                  },
-                  ...site.phones.map((p, i) => ({
-                    href: tel(p),
-                    external: false,
-                    icon: <PhoneIcon size={18} />,
-                    label: i === 0 ? "Llámanos" : "Otra línea",
-                    value: p,
-                    strong: false,
-                  })),
-                ].map((c, i) => (
-                  <li key={c.href} className={i ? "border-t-2 border-dotted border-on-dark/15" : ""}>
-                    <a
-                      href={c.href}
-                      {...(c.external && { target: "_blank", rel: "noopener" })}
-                      className="group flex min-h-[68px] items-center gap-4 rounded-md px-2 py-3 transition-colors duration-300 hover:bg-bg/35"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`grid size-11 flex-none place-items-center rounded-full transition-colors duration-300 ${c.strong ? "bg-card text-on-light" : "bg-bg/50 text-accent group-hover:bg-card group-hover:text-on-light"}`}
-                      >
-                        {c.icon}
-                      </span>
-                      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                        <span className="text-[.74rem] font-extrabold tracking-[.12em] text-accent uppercase">{c.label}</span>
-                        <span className="mt-1 text-[1.08rem] font-bold tabular-nums">{c.value}</span>
-                      </span>
-                      <ArrowRightIcon className="flex-none text-on-dark/40 transition-[transform,color] duration-300 group-hover:translate-x-1 group-hover:text-card" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </Section>
+        </div>
       </main>
       <PhotoLightbox photos={galleryOf(photos, cabins)} />
 
-      <SiteFooterView c={site} texts={texts} />
+      {/* El pie de página, como un panel propio: esquinas redondeadas. */}
+      <div className="overflow-hidden rounded-t-lg text-on-dark">
+        <SiteFooterView c={site} texts={texts} />
+      </div>
 
       <a
         href={wa(site.whatsapp)}
         target="_blank"
         rel="noopener"
         aria-label="Escribir por WhatsApp"
-        className="fixed right-5 bottom-5 z-60 grid size-[60px] place-items-center rounded-full bg-highlight text-on-light shadow-card transition-transform hover:scale-106"
+        className="fixed right-5 bottom-5 z-40 grid size-[60px] place-items-center rounded-full bg-cta text-cta-text shadow-card transition-transform hover:scale-106"
       >
         <WhatsAppFabIcon size={26} />
       </a>

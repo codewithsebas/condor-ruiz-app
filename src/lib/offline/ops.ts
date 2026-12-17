@@ -8,6 +8,7 @@ import {
   cleanPersonRates,
   cleanUnitLabels,
   cleanUnitNames,
+  cleanUnitsOffWeb,
   adjustedQuote,
   cleanCompanions,
   computeQuote,
@@ -33,7 +34,7 @@ import {
 import { addDays, dateOf, isISO, nightsBetween, todayISO } from "@/lib/format";
 import { uuid } from "@/lib/offline/config";
 import { sorted, unitsOf } from "@/lib/offline/data";
-import { manualPaymentNote, paymentParts, unpaidUntil } from "@/lib/payments";
+import { holdUntil, manualPaymentNote, paymentParts, unpaidUntil } from "@/lib/payments";
 import { can, type Permission } from "@/lib/permissions";
 import type { Decoration, SiteContent, SiteService } from "@/lib/site";
 import type {
@@ -213,7 +214,7 @@ function applyPayment(
   return {
     ...updateReservation(d, code, (x) => ({
       ...x,
-      // Sin abono no apartaba: al confirmarse toma su cabaña si sigue libre, o la primera libre (como en el servidor).
+      // Una vencida ya no apartaba: al confirmarse toma su cabaña si sigue libre, o la primera libre (como en el servidor).
       unit: o.pending ? freeUnitFor(d, x) || x.unit : x.unit,
       status: o.pending ? "confirmed" : x.status,
       paid: x.paid + o.amt,
@@ -224,7 +225,7 @@ function applyPayment(
   };
 }
 
-// Cabaña libre para una reserva sin abono que se confirma: la suya si sigue libre; si no, la primera de su tipo (0: ninguna).
+// Cabaña libre para una reserva que se confirma o se reactiva: la suya si sigue libre; si no, la primera de su tipo (0: ninguna).
 function freeUnitFor(d: AdminData, r: Reservation) {
   const type = d.cabinTypes.find((t) => t.id === r.cabinTypeId);
   return type ? findUnit(occupancy(d), type.units, type.id, r.checkIn, r.checkOut, r.code, [r.unit]) : 0;
@@ -313,7 +314,7 @@ const reservationOps = {
         specialRequests: (p.specialRequests ?? "").trim(),
         consents: { policies: false, dataProcessing: false, marketing: false },
         quote: p.localQuote,
-        depositDueAt: unpaidUntil(p.checkIn),
+        depositDueAt: holdUntil(p.checkIn, op.occurredAt),
         createdAt: op.occurredAt,
         // Lo mismo que guarda la base: el nombre del empleado (o su correo) y la hora en que la hizo.
         createdByName: d.me.name || d.me.email,
@@ -386,6 +387,7 @@ const reservationOps = {
       if (p.action === "note" && !String(p.text ?? "").trim()) return err(400, "INVALID_BODY");
       if (p.action === "extend_hold") {
         if (Date.parse(unpaidUntil(r.checkIn)) <= now) return err(422, "HOLD_TOO_SHORT");
+        if (r.status === "expired" && !freeUnitFor(d, r)) return err(409, "NO_AVAILABILITY");
       }
       if (p.action === "confirm" || p.action === "balance") {
         const amount = p.full || p.amount === undefined ? null : Number(p.amount);
@@ -436,8 +438,10 @@ const reservationOps = {
       if (p.action === "extend_hold")
         return updateReservation(d, p.code, (x) => ({
           ...x,
+          unit: x.status === "expired" ? freeUnitFor(d, x) || x.unit : x.unit,
           status: "pending_deposit",
-          depositDueAt: unpaidUntil(x.checkIn),
+          // Nunca acorta uno más largo (como renew_hold).
+          depositDueAt: [holdUntil(x.checkIn, op.occurredAt), x.status === "pending_deposit" ? x.depositDueAt : ""].sort().at(-1)!,
         }));
       if (p.action === "move") return updateReservation(d, p.code, (x) => ({ ...x, cabinTypeId: p.cabinTypeId, unit: p.unit }));
       if (p.action === "adjust") {
@@ -905,6 +909,7 @@ const cabinFields = (b: CabinInput) => ({
   units: b.units,
   ...(b.unitLabels !== undefined && { unitLabels: cleanUnitLabels(b.unitLabels, b.units) }),
   ...(b.unitNames !== undefined && { unitNames: cleanUnitNames(b.unitNames, b.units) }),
+  ...(b.unitsOffWeb !== undefined && { unitsOffWeb: cleanUnitsOffWeb(b.unitsOffWeb, b.units) }),
   precioPareja: b.precioPareja,
   personaAdicional: b.personaAdicional,
   activa: !!b.activa,
@@ -1402,6 +1407,7 @@ export const CONFLICT_TEXT: Record<string, string> = {
   BALANCE_PENDING: "Falta pagar el saldo: no se puede hacer el check-out.",
   HAS_RESERVATIONS: "Esta cabaña ya tiene reservas: no se puede eliminar.",
   ID_TAKEN: "Ya existe un registro con este identificador.",
+  NO_AVAILABILITY: "Esas fechas ya no están libres.",
   HOLD_TOO_SHORT: "Ya no queda tiempo para pagar antes de la llegada.",
   INVALID_DATES: "Las fechas ya no son válidas.",
   VALIDATION_ERROR: "El servidor rechazó los datos.",

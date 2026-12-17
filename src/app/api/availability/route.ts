@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { availability } from "@/lib/booking";
+import { availability, offWebBlocks } from "@/lib/booking";
 import { addDays, isISO, nightsBetween } from "@/lib/format";
 import { loadOccupancy, loadPricing, runDeadlines } from "@/lib/server/db";
 import { fail, json, route } from "@/lib/server/http";
@@ -17,5 +17,7 @@ export const GET = route(async (req: NextRequest) => {
   const sb = createServiceClient();
   await runDeadlines();
   const [{ types, units, seasons, depositPct }, occ] = await Promise.all([loadPricing(sb), loadOccupancy(sb, ci, addDays(co, -1))]);
-  return json(availability(occ, types, units, ci, co, guests, seasons, depositPct));
+  // Las cabañas que solo se reservan desde el panel cuentan como ocupadas.
+  const web = { ...occ, blocks: [...occ.blocks, ...offWebBlocks(types, ci, co)] };
+  return json(availability(web, types, units, ci, co, guests, seasons, depositPct));
 });

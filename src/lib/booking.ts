@@ -1,6 +1,6 @@
 // Reglas de reserva compartidas por el servidor (Supabase) y el modo simulado.
 import { config, type CabinTypeId } from "@/lib/config";
-import { unpaidUntil } from "@/lib/payments";
+import { holdUntil } from "@/lib/payments";
 import { WD, WD_FULL, addDays, cop, fmtDate, isISO, nightsBetween, parseISO } from "@/lib/format";
 import type {
   ReservationAddon,
@@ -24,9 +24,9 @@ import type {
 } from "@/lib/types";
 
 export const ACTIVE_STATUSES: ReservationStatus[] = ["pending_deposit", "confirmed", "rescheduled", "checked_in"];
-// Las que apartan fechas. Una reserva sin abono (pending_deposit) sigue activa pero no ocupa: sus fechas quedan libres y,
-// si otra las paga, la base de datos la corre a las próximas libres (migración 20261107000000_reservas_sin_plazo).
-export const BLOCKING_STATUSES: ReservationStatus[] = ["confirmed", "rescheduled", "checked_in"];
+// Las que apartan fechas. También una sin abono (pending_deposit): aparta su cabaña desde que se crea hasta que vence su
+// plazo para pagar (migración 20261214210000_reservas_apartan_al_crearse). Es la misma lista de reservations_no_overlap.
+export const BLOCKING_STATUSES: ReservationStatus[] = ["pending_deposit", "confirmed", "rescheduled", "checked_in"];
 
 // Desde qué estados aplica cada acción del panel, y a cuál lleva (la API y el panel sin conexión validan lo mismo).
 export const TRANSITIONS: Record<string, { from: ReservationStatus[]; to?: ReservationStatus }> = {
@@ -166,6 +166,16 @@ export function invalidUnitNames(names: unknown, units: number): string | null {
   const repeated = clean.find((x, i) => x && keys.indexOf(keys[i]) !== i);
   return repeated ? `El nombre «${repeated}» está repetido en esta cabaña.` : null;
 }
+
+// Unidades que no se reservan por la web, limpias: posiciones válidas, sin repetir y en orden (al reducir unidades se
+// descartan las que sobran).
+export const cleanUnitsOffWeb = (list: unknown, units: number): number[] =>
+  [...new Set(Array.isArray(list) ? list.map(Number) : [])].filter((u) => Number.isInteger(u) && u >= 1 && u <= units).sort((a, b) => a - b);
+
+// Para la web, esas unidades cuentan como ocupadas todas las noches de `from` a `to` (incluida): así no suman a la
+// disponibilidad ni se asignan. El panel no lo usa: ahí se reservan como cualquier otra.
+export const offWebBlocks = (types: Pick<CabinType, "id" | "unitsOffWeb">[], from: string, to: string): Occupancy["blocks"] =>
+  types.flatMap((t) => (t.unitsOffWeb ?? []).map((unit) => ({ cabinTypeId: t.id, unit, from, to })));
 
 // Números de unidad limpios: uno por unidad, sin espacios y sin nada de más (al reducir unidades se descartan los que sobran).
 export const cleanUnitLabels = (labels: unknown, units: number): string[] =>
@@ -629,9 +639,9 @@ export function newReservationCode() {
   return "ECR-" + Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
 }
 
-// Sin plazo: una reserva sin abono sigue pendiente hasta el final de su día de llegada (ver unpaidUntil).
+// Plazo para pagar el abono de una reserva nueva (ver holdUntil).
 export function depositDueAt(checkIn: string) {
-  return unpaidUntil(checkIn);
+  return holdUntil(checkIn);
 }
 
 // Reservas activas de una unidad que chocan con un bloqueo de `from` a `to` (incluido).
@@ -686,12 +696,11 @@ export function channelBlocks(stays: ChannelStay[]): Block[] {
 export const isChannelBlock = (b: Pick<Block, "id">) => b.id.startsWith(CHANNEL_ID);
 export const channelStayIdOf = (b: Pick<Block, "id">) => b.id.slice(CHANNEL_ID.length);
 
-// Noches de Booking que aún no tienen los datos del huésped. Los cierres largos del extranet no cuentan (el iCal no los
+// Estadía de Booking que aún no tiene los datos del huésped. Los cierres largos del extranet no cuentan (el iCal no los
 // distingue de una reserva): una estadía normal no pasa de 30 noches.
+export const isBookingStay = (s: ChannelStay) => !s.removedAt && !s.echo && !s.reservationCode && nightsBetween(s.checkIn, s.checkOut) <= 30;
 export const staysWithoutData = (stays: ChannelStay[], today: string) =>
-  stays
-    .filter((s) => !s.removedAt && !s.echo && !s.reservationCode && s.checkOut > addDays(today, -30) && nightsBetween(s.checkIn, s.checkOut) <= 30)
-    .sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+  stays.filter((s) => isBookingStay(s) && s.checkOut > addDays(today, -30)).sort((a, b) => a.checkIn.localeCompare(b.checkIn));
 
 // Datos para completar una noche de Booking: nombre y celular obligatorios; documento y correo, si los hay.
 export function validateStayCompletion(b: ChannelStayCompletion, type: Pick<CabinType, "maxPersonas"> | undefined): FieldErrors {

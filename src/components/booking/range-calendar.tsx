@@ -17,11 +17,11 @@ type Props = {
   compact?: boolean; // más pequeño, para la tarjeta de reserva de la portada
 };
 
-const navBtn = "btn-icon border-2 border-card-muted bg-transparent text-on-light disabled:opacity-35";
+const navBtn = "btn-icon border border-on-light/22 bg-transparent hover:bg-card-muted text-on-light disabled:opacity-35";
 
 // Calendario de un mes para elegir llegada y salida. Semana de lunes a domingo.
 export function RangeCalendar({ view, today, checkIn, checkOut, pick, unavailable = {}, loading, hint, onPick, onMonth, compact = false }: Props) {
-  const nav = `${navBtn} ${compact ? "size-9 border" : "size-11"}`;
+  const nav = `${navBtn} ${compact ? "size-9" : "size-11"}`;
   const day = compact ? "h-9 text-[.84rem]" : "h-11 text-[.9rem]";
   const vd = parseISO(view);
   const y = vd.getUTCFullYear();
@@ -38,7 +38,7 @@ export function RangeCalendar({ view, today, checkIn, checkOut, pick, unavailabl
         </button>
         <strong
           aria-live="polite"
-          className={`whitespace-nowrap ${compact ? "text-[1.02rem] font-semibold" : "display text-[clamp(1.2rem,3.5vw,1.65rem)] tracking-[.02em]"}`}
+          className={`whitespace-nowrap ${compact ? "text-[1.02rem] font-semibold" : "font-title text-[clamp(1.25rem,3vw,1.5rem)] first-letter:uppercase"}`}
         >
           {MONTHS[m]} {y}
         </strong>
@@ -47,7 +47,7 @@ export function RangeCalendar({ view, today, checkIn, checkOut, pick, unavailabl
         </button>
       </div>
       <p className={compact ? "text-[.8rem] font-semibold" : "text-[.86rem] font-bold"}>{hint}</p>
-      <div aria-hidden="true" className={`grid grid-cols-7 text-center font-extrabold tracking-[.06em] ${compact ? "text-[.66rem]" : "text-[.72rem]"}`}>
+      <div aria-hidden="true" className={`grid grid-cols-7 text-center font-semibold text-on-light-muted ${compact ? "text-[.66rem]" : "text-[.84rem]"}`}>
         {["L", "M", "X", "J", "V", "S", "D"].map((d) => (
           <span key={d}>{d}</span>
         ))}

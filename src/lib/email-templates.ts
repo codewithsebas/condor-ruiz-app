@@ -10,7 +10,9 @@ export type EmailTemplateKind =
   | "reservation_moved"
   | "reservation_cancelled"
   | "reservation_expired"
-  | "arrival_reminder";
+  | "arrival_reminder"
+  | "review_during_stay"
+  | "review_after_checkout";
 
 export type EmailTextKey = "subject" | "preheader" | "title" | "intro" | "closing";
 export type EmailTexts = Record<EmailTextKey, string>;
@@ -55,7 +57,7 @@ export const EMAIL_CATALOG: {
     kind: "reservation_received",
     name: "Reserva recibida",
     when: "Al crearse la reserva (en el sitio o en el panel) sin pago.",
-    state: "Sin confirmar · pendiente de abono",
+    state: "Apartada · pendiente de abono",
     warn: "El huésped no recibirá los datos para pagar el abono.",
     vars: ["nombre", "nombre_completo", "codigo", "cabana", "llegada", "salida", "noches", "total", "abono"],
   },
@@ -84,8 +86,8 @@ export const EMAIL_CATALOG: {
   {
     kind: "reservation_moved",
     name: "Fechas movidas (sin abono)",
-    when: "Cuando otra reserva paga primero sus fechas y la sin abono se corre a las próximas libres.",
-    state: "Sin confirmar · pendiente de abono",
+    when: "Cuando Booking ocupa las fechas de una reserva sin abono y esta se corre a las próximas libres.",
+    state: "Apartada · pendiente de abono",
     vars: ["nombre", "nombre_completo", "codigo", "cabana", "llegada", "salida", "noches", "total", "abono"],
   },
   {
@@ -108,6 +110,22 @@ export const EMAIL_CATALOG: {
     when: "Dos días antes de la llegada.",
     state: "Confirmada",
     vars: ["nombre", "nombre_completo", "codigo", "cabana", "llegada", "salida", "noches", "saldo"],
+  },
+  {
+    kind: "review_during_stay",
+    name: "Reseña durante la estadía",
+    when: "Durante la estadía, las horas configuradas en Reseñas después del check-in (de 9:00 a 20:00).",
+    state: "En estadía",
+    warn: "Los huéspedes no recibirán la invitación a calificar su estadía mientras están en la cabaña.",
+    vars: ["nombre", "nombre_completo", "codigo", "cabana", "llegada", "salida", "noches"],
+  },
+  {
+    kind: "review_after_checkout",
+    name: "Reseña después de la salida",
+    when: "Después del check-out, las horas configuradas en Reseñas (solo si no calificó durante la estadía).",
+    state: "Finalizada",
+    warn: "Los huéspedes no recibirán la invitación a calificar su estadía después de salir.",
+    vars: ["nombre", "nombre_completo", "codigo", "cabana", "llegada", "salida", "noches"],
   },
 ];
 

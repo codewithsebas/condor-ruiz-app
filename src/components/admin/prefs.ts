@@ -7,7 +7,8 @@ import { useSyncExternalStore } from "react";
 export const PREF = {
   sound: "vf-admin-sound", // "on" | "off"
   mutedSounds: "vf-admin-sound-muted", // grupos silenciados, separados por coma
-  calendarView: "vf-admin-calendar-view", // "auto" | vista del calendario
+  calendarView: "vf-admin-calendar-view", // "auto" | la última vista elegida (en el calendario o en Configuración)
+  calendarHalf: "vf-admin-calendar-half", // quincena abierta en el mes: "AAAA-MM-DD:0|1" (vale para esa fecha del calendario)
   sidebar: "vf-admin-sidebar", // "open" | "closed" (barra lateral contraída a iconos con el botón de menú o Ctrl + B)
   theme: "vf-admin-theme", // "light" | "dark" | "system" (apariencia; app/layout.tsx la lee antes de pintar)
   pageSize: "vf-admin-page-size", // prefijo: filas por página de cada tabla ("vf-admin-page-size:reservas")

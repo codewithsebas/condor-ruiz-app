@@ -71,6 +71,9 @@ export const fmtDateTime = (iso: string) =>
     minute: "2-digit",
   }).format(new Date(iso));
 
+// Punto final de una frase que puede terminar en «p. m.»: no se repite.
+export const period = (s: string) => `${s.replace(/\.$/, "")}.`;
+
 // Horas que faltan para el inicio del check-in (hora de Colombia, UTC-5).
 export const hoursUntilCheckIn = (s: string, checkInStart: string) => (Date.parse(`${s}T${checkInStart}:00-05:00`) - Date.now()) / 36e5;
 

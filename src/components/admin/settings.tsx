@@ -207,7 +207,11 @@ export function SettingsView() {
             </div>
 
             <div {...enter(4)} id="sec-cal">
-              <Panel id="st-cal-t" title="Calendario" subtitle="Vista con la que se abre el calendario en este navegador.">
+              <Panel
+                id="st-cal-t"
+                title="Calendario"
+                subtitle="Vista con la que se abre el calendario en este navegador. También cambia al elegir otra en el calendario."
+              >
                 <Field label="Vista predeterminada" hint="«Automática» elige según el ancho: la semana en el celular y la tableta, y el mes en el computador.">
                   {(p) => (
                     <Combobox

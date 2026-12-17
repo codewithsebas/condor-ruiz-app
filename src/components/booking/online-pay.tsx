@@ -400,16 +400,16 @@ export function PaySimulator() {
 /* ───────────── Pieza ───────────── */
 
 const tone = {
-  wait: "bg-[color-mix(in_srgb,var(--color-highlight)_26%,var(--color-card))]",
-  ok: "bg-[color-mix(in_srgb,var(--color-accent)_30%,var(--color-card))]",
-  bad: "bg-[color-mix(in_srgb,var(--color-status-cancelled)_34%,var(--color-card))]",
+  wait: "bg-card ring-1 ring-highlight",
+  ok: "bg-[color-mix(in_srgb,var(--color-accent)_16%,var(--color-card))]",
+  bad: "bg-[color-mix(in_srgb,var(--color-status-cancelled)_20%,var(--color-card))]",
   plain: "bg-card",
 };
 
 function Card({ t = "plain", eyebrow, title, children }: { t?: keyof typeof tone; eyebrow?: string; title: string; children?: React.ReactNode }) {
   return (
     <section aria-labelledby="pay-card" className={`flex flex-col gap-3.5 rounded-lg p-[clamp(20px,3.5vw,32px)] text-on-light ${tone[t]}`}>
-      {eyebrow && <span className="text-[.74rem] font-extrabold tracking-[.08em] uppercase">{eyebrow}</span>}
+      {eyebrow && <span className="text-[.86rem] font-semibold text-on-light-muted">{eyebrow}</span>}
       <h2 id="pay-card" className="display text-[clamp(1.4rem,3vw,1.7rem)] leading-tight">
         {title}
       </h2>

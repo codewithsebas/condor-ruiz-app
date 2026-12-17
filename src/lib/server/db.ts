@@ -58,6 +58,7 @@ export function toCabinType(row: Tables<"cabin_types">): CabinType {
     units: row.units,
     unitLabels: row.unit_labels,
     unitNames: row.unit_names ?? [],
+    unitsOffWeb: row.units_off_web ?? [],
     dayRates: (row.day_rates ?? []) as SeasonDayRate[],
     badge: row.badge,
     descripcion: row.descripcion,

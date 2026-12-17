@@ -4,16 +4,18 @@
 // si es más alta, se muestra desde el inicio de su contenido (sin el margen superior de la sección), con un poco de aire.
 import { useEffect } from "react";
 
+// El encabezado es fijo: la sección se centra en el espacio que deja libre.
+const HEADER = 72;
 const AIR = 24;
 
 export function scrollToSection(el: HTMLElement, smooth = true) {
   const r = el.getBoundingClientRect();
-  const vh = window.innerHeight;
+  const vh = window.innerHeight - HEADER;
   const top = r.top + window.scrollY;
   // +2: las secciones de pantalla completa miden el alto de la ventana con decimales.
   const target = r.height <= vh + 2 ? top - Math.max(0, vh - r.height) / 2 : top + Math.max(0, parseFloat(getComputedStyle(el).paddingTop) - AIR);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  window.scrollTo({ top: Math.max(0, Math.round(target)), behavior: smooth && !reduce ? "smooth" : "instant" });
+  window.scrollTo({ top: Math.max(0, Math.round(target - HEADER)), behavior: smooth && !reduce ? "smooth" : "instant" });
   // Como un enlace normal: el foco (y el punto de partida del teclado y del lector de pantalla) pasa a la sección.
   if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
   el.focus({ preventScroll: true });

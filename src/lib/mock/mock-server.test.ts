@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActivityPage, Employee } from "@/lib/types";
+import type { ActivityPage, AdminData, Employee } from "@/lib/types";
 
 // Almacenamiento del navegador en memoria (el modo simulado guarda todo en localStorage y sessionStorage).
 function memoryStorage(): Storage {
@@ -62,5 +62,48 @@ describe("modo simulado: superadministrador y registro de actividad", () => {
     expect(changes.total).toBe(1);
     expect(changes.items[0]).toMatchObject({ action: "insert", entity: "employees", actor: { role: "superadmin" } });
     expect(changes.items[0].changes?.password).toEqual(["…", "nueva"]);
+  });
+});
+
+describe("sin sobreventa por la API", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("sessionStorage", memoryStorage());
+  });
+
+  const guest = { fullName: "Ana María Nieves", docType: "CC", docNumber: "99887766", email: "ana@x.co", phone: "+573001112222", city: "Ibagué" };
+  const stay = { checkIn: "2099-12-19", checkOut: "2099-12-20" };
+  // Misma cabaña y mismas noches, como desde /reservar.
+  const book = () =>
+    mockRequest("POST", "/reservations", {
+      body: {
+        ...stay,
+        cabinTypeId: "estandar",
+        adults: 2,
+        children: 0,
+        pet: { hasPet: false, smallBreedConfirmed: false },
+        decoration: { requested: false, occasion: "", notes: "" },
+        estimatedArrival: "15:00",
+        guest,
+        specialRequests: "",
+        consents: { policies: true, dataProcessing: true, marketing: false },
+      },
+    });
+  const units = async () => {
+    const d = (await mockRequest("GET", "/admin/data", {})).data as AdminData;
+    return d.reservations.filter((r) => r.checkIn === stay.checkIn && r.status === "pending_deposit").map((r) => r.unit);
+  };
+
+  it("cada reserva toma una cabaña distinta y, sin cabañas libres, la siguiente se rechaza; al cancelar una, se libera", async () => {
+    await login("super@condor.test");
+    expect([(await book()).status, (await book()).status]).toEqual([201, 201]);
+    expect((await units()).sort()).toEqual([1, 2]);
+    const third = await book();
+    expect([third.status, (third.data as { error: string }).error]).toEqual([409, "DATES_UNAVAILABLE"]);
+    const d = (await mockRequest("GET", "/admin/data", {})).data as AdminData;
+    const code = d.reservations.find((r) => r.checkIn === stay.checkIn && r.unit === 1)!.code;
+    expect((await mockRequest("POST", "/admin/action", { body: { code, action: "cancel" } })).status).toBe(200);
+    expect((await book()).status).toBe(201);
+    expect((await units()).sort()).toEqual([1, 2]);
   });
 });

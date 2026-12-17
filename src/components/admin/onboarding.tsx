@@ -189,7 +189,8 @@ const STEPS: Step[] = [
         <b>Huésped:</b> nombre, celular, documento y notas.
       </>,
       <>
-        <b>Pago:</b> si ya pagó, actívalo y registra el abono. Sin pago, la reserva queda sin confirmar y no aparta las fechas.
+        <b>Pago:</b> si ya pagó, actívalo y registra el abono. Sin pago, la reserva aparta la cabaña 24 horas; si no llega el abono, vence y la cabaña queda
+        libre.
       </>,
     ],
   },
@@ -200,7 +201,7 @@ const STEPS: Step[] = [
     title: "Ver el calendario",
     text: "La ocupación de cada cabaña, día por día.",
     points: [
-      "Cambia entre fin de semana, semana, 2 semanas o mes, y filtra por cabaña.",
+      "Cambia entre fin de semana, semana o mes, y filtra por cabaña.",
       "Cada barra es una reserva: tócala para ver el detalle. Las rayadas están sin abono.",
       "Arriba de cada tipo ves cuántas cabañas quedan libres y el precio de la noche.",
     ],

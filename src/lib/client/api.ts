@@ -53,6 +53,9 @@ import type {
 import type { NotificationGroup } from "@/lib/notification-groups";
 import type { Decoration, SiteContent, SiteService } from "@/lib/site";
 import type { EmailTemplate } from "@/lib/email-templates";
+import type { AdminReviews, InvitationView, PublicReview, ReviewInput, ReviewSettings, ReviewSummary } from "@/lib/reviews";
+
+export type PublicReviews = { summaries: Record<string, ReviewSummary>; reviews: PublicReview[] };
 
 // Clave de idempotencia por intento de reserva (sobrevive a reintentos y recargas de la pestaña).
 function idemKey() {
@@ -95,6 +98,12 @@ export const api = {
       request<{ url: string; reference: string }>("POST", "/payments", { body: b }),
     status: (q: { ref: string; id?: string }) => request<OnlinePayStatus>("GET", "/payments/status", { query: q }),
     simulate: (b: { ref: string; result: "approved" | "declined" }) => request<{ ok: true }>("POST", "/payments/simulate", { body: b }),
+  },
+  // Reseñas: lo publicado de cada cabaña (sitio) y el formulario de la invitación (enlace firmado del correo).
+  reviews: {
+    published: (cabin?: string) => request<PublicReviews>("GET", "/reviews", { query: { cabin } }),
+    invitation: (t: string) => request<InvitationView>("GET", "/reviews/invitation", { query: { t } }),
+    submit: (b: ReviewInput & { t: string }) => request<{ ok: true } | ValidationError | ApiError>("POST", "/reviews/invitation", { body: b }),
   },
   admin: {
     login: (b: { email: string; password: string }) => request<object>("POST", "/admin/login", { body: b }),
@@ -163,6 +172,22 @@ export const api = {
     emailTemplates: {
       list: () => request<EmailTemplate[]>("GET", "/admin/email-templates"),
       save: (b: Omit<EmailTemplate, "updatedAt">) => onlineOnly(() => request<EmailTemplate[] | ValidationError>("PUT", "/admin/email-templates", { body: b })),
+    },
+    // Reseñas (panel → Reseñas): la lista se guarda para verla sin conexión; moderar y los ajustes, con conexión.
+    reviews: {
+      list: () => cachedGet("reviews", () => request<AdminReviews>("GET", "/admin/reviews")),
+      moderate: (id: string, action: "publish" | "unpublish" | "hide") =>
+        onlineOnly(() => request<AdminReviews | ApiError>("PATCH", "/admin/reviews", { body: { id, action } })),
+      remove: (id: string) => onlineOnly(() => request<AdminReviews | ApiError>("DELETE", "/admin/reviews", { query: { id } })),
+      saveSettings: (b: ReviewSettings) => onlineOnly(() => request<AdminReviews | ValidationError>("PUT", "/admin/reviews", { body: b })),
+      link: (id: string) => onlineOnly(() => request<{ url: string } | ApiError>("POST", "/admin/reviews", { body: { action: "link", id } })),
+      // Envía ya el correo «Reseña después de la salida» de una reserva finalizada (con conexión: el servidor lo envía).
+      invite: (code: string, requestId: string) =>
+        onlineOnly(() =>
+          request<{ email: EmailRecord; reviews: AdminReviews } | ValidationError | ApiError>("POST", "/admin/reviews", {
+            body: { action: "invite", code, requestId },
+          }),
+        ),
     },
     decorations: {
       create: (b: Omit<Decoration, "id">) =>

@@ -24,6 +24,7 @@ import {
   PencilIcon,
   PlusIcon,
   RefreshIcon,
+  StarOutlineIcon,
   UserIcon,
   UsersIcon,
   WalletIcon,
@@ -37,7 +38,7 @@ import { api } from "@/lib/client/api";
 import { config } from "@/lib/config";
 import { can } from "@/lib/permissions";
 import { groupMoney, groupOf } from "@/lib/groups";
-import { addDays, cop, dateOf, fmtClock, fmtDate, fmtDateTime, nightsBetween, plural, timeAgo, waTo } from "@/lib/format";
+import { addDays, cop, dateOf, fmtClock, fmtDate, fmtDateTime, nightsBetween, period, plural, timeAgo, waTo } from "@/lib/format";
 import { PaymentFields, cashSplitError, type PayChoice, type PayOption } from "@/components/admin/payment-fields";
 import { PAYMENT_STATUS, depositPctOf, kindLabel, unpaidUntil } from "@/lib/payments";
 import { fmtTime } from "@/lib/site";
@@ -56,9 +57,10 @@ import { ProofCard } from "@/components/admin/proofs";
 import { paths } from "@/components/admin/routes";
 import { SyncMark } from "@/components/admin/sync";
 import { useRouteParam } from "@/components/admin/route-param";
-import { EMAIL_KIND, EMAIL_STATUS, TRUST, type ConfirmCfg, adminInput, createdFull, createdShort } from "@/components/admin/shared";
+import { EMAIL_KIND, EMAIL_STATUS, TRUST, type ConfirmCfg, adminInput, createdFull, createdShort, fmtHold } from "@/components/admin/shared";
 import { hasEmail, newRequestId } from "@/components/admin/email-composer";
 import { stateEmailKind, type EmailTemplateKind } from "@/lib/email-templates";
+import { STAGE_EMAIL, manualInviteProblem } from "@/lib/reviews";
 import {
   Badge,
   Button,
@@ -212,7 +214,7 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
   const days = nightsBetween(today, r.checkIn);
   const next: { value: string; hint: string } =
     r.status === "pending_deposit"
-      ? { value: "Registrar el abono", hint: "Sin abono no aparta las fechas" }
+      ? { value: "Registrar el abono", hint: `Apartada hasta el ${fmtHold(r.depositDueAt)}` }
       : r.status === "expired"
         ? { value: "Reactivar o liberar", hint: "La retención venció sin abono" }
         : r.status === "confirmed" || r.status === "rescheduled"
@@ -255,7 +257,7 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
           Comprobante por revisar
         </Badge>
       )}
-      {r.status === "pending_deposit" && <Badge tone="warning">Sin confirmar · no aparta fechas</Badge>}
+      {r.status === "pending_deposit" && <Badge tone="warning">{`Sin confirmar · apartada hasta el ${fmtHold(r.depositDueAt)}`}</Badge>}
       {due && <Badge tone="warning">{`Saldo por cobrar: ${cop(due.amount)}`}</Badge>}
     </div>
   );
@@ -952,13 +954,16 @@ function GroupCard({ r, group }: { r: Reservation; group: Reservation[] }) {
   );
 }
 
-// Sin abono no hay plazo: la reserva no aparta fechas y, si otra las paga primero, se corre a las próximas libres. Una
-// vencida (llegó su día sin abono) se puede reactivar mientras no haya pasado la llegada.
+// Sin abono: la cabaña está apartada hasta su plazo (24 horas). El equipo puede dar otras 24 horas o reactivar una vencida
+// mientras no haya pasado el día de llegada y siga habiendo cabaña libre.
 function HoldCard({ r }: { r: Reservation }) {
   const { setData, toast, onAuthError, now, reload } = useAdmin();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const late = Date.parse(unpaidUntil(r.checkIn)) <= now;
+  const expired = r.status === "expired";
+  // Ya tiene todo el plazo posible (hasta el final del día de llegada): no hay más que dar.
+  const maxed = !expired && Date.parse(r.depositDueAt) >= Date.parse(unpaidUntil(r.checkIn));
 
   async function apply() {
     if (busy) return;
@@ -972,16 +977,18 @@ function HoldCard({ r }: { r: Reservation }) {
         setError(
           code === "HOLD_TOO_SHORT"
             ? "Ya pasó el día de llegada: registra el pago directamente."
-            : code === "NEEDS_CONNECTION"
-              ? "En una reserva con varias cabañas, se reactiva con conexión."
-              : "No se pudo reactivar. Inténtalo de nuevo.",
+            : code === "NO_AVAILABILITY" || code === "DATES_UNAVAILABLE"
+              ? "Esas fechas ya no están libres: reprográmala o crea una reserva nueva."
+              : code === "NEEDS_CONNECTION"
+                ? "En una reserva con varias cabañas, se cambia con conexión."
+                : "No se pudo guardar. Inténtalo de nuevo.",
         );
         return;
       }
       const updated = res.data;
       setData((d) => ({ ...d, reservations: d.reservations.map((x) => (x.code === updated.code ? updated : x)) }));
       if (r.groupCode) await reload();
-      toast("Reserva reactivada sin confirmar");
+      toast(`${expired ? "Reserva reactivada" : "Plazo ampliado"}: apartada hasta el ${fmtHold(updated.depositDueAt)}`);
     } catch {
       setError("Error de conexión. Inténtalo de nuevo.");
     } finally {
@@ -994,16 +1001,16 @@ function HoldCard({ r }: { r: Reservation }) {
       <CardHeader
         id="dt-hold"
         icon={<ClockIcon size={18} />}
-        title={r.status === "expired" ? "Venció sin abono" : "Sin confirmar"}
+        title={expired ? "Venció sin abono" : "Apartada, sin confirmar"}
         subtitle={
-          r.status === "expired"
-            ? "Llegó el día de llegada sin abono. Si el huésped todavía quiere venir, puedes reactivarla: vuelve a quedar sin confirmar."
-            : "No aparta las fechas hasta que se registre el abono o el pago total. Si otra reserva las paga primero, se corre a las próximas fechas libres con el mismo valor y le avisamos al huésped por correo. Si no paga, vence al terminar su día de llegada."
+          expired
+            ? "No llegó el abono a tiempo y la cabaña quedó libre. Si el huésped todavía quiere venir, reactívala: si hay cabaña libre, queda apartada otras 24 horas."
+            : `La cabaña está apartada hasta el ${period(fmtHold(r.depositDueAt))} Si para entonces no hay abono, la reserva vence y la cabaña queda libre. Con un comprobante por revisar no vence antes de la llegada.`
         }
         actions={
-          r.status === "expired" && !late ? (
-            <Button size="sm" variant="primary" loading={busy} onClick={apply}>
-              Reactivar
+          !late && !maxed ? (
+            <Button size="sm" variant={expired ? "primary" : "secondary"} loading={busy} onClick={apply}>
+              {expired ? "Reactivar" : "Dar 24 horas"}
             </Button>
           ) : undefined
         }
@@ -1360,7 +1367,7 @@ function PaymentSummary({ r, payments }: { r: Reservation; payments: PaymentReco
           r.depositPaidAt
             ? `Recibido el ${fmtDate(dateOf(r.depositPaidAt))}${fullPayment ? " · pago total" : ""}`
             : r.status === "pending_deposit"
-              ? "Sin confirmar · no aparta las fechas"
+              ? `Sin confirmar · plazo hasta el ${fmtHold(r.depositDueAt)}`
               : r.status === "expired"
                 ? "No se pagó a tiempo"
                 : "No recibido",
@@ -1467,13 +1474,35 @@ const resendDialog = (kind: EmailTemplateKind, r: Reservation, title = `Reenviar
   run: () => resendStateEmail(r.code),
 });
 
+// Envía ya la invitación a reseñar de después de la salida. Si no salió, vuelve como error con el motivo (para el diálogo).
+async function sendReviewInvite(code: string): Promise<ApiResult<unknown>> {
+  const res = await api.admin.reviews.invite(code, newRequestId());
+  const e = (res.data as { email?: EmailRecord } | null)?.email;
+  if (res.status === 200 && e && e.status !== "sent")
+    return { status: 502, data: { fields: { email: `No se pudo enviar: ${e.lastError || "inténtalo de nuevo en un momento."}` } } };
+  return res;
+}
+
+const reviewDialog = (r: Reservation): ConfirmCfg => ({
+  title: "Enviar invitación a reseñar",
+  text: `«${EMAIL_KIND[STAGE_EMAIL.after_checkout]}» le llega a ${r.guest.email} con un enlace personal para calificar su estadía. Si ya tenía una invitación, se usa la misma (no se duplica).`,
+  okLabel: "Enviar",
+  done: "Invitación a reseñar enviada",
+  run: () => sendReviewInvite(r.code),
+});
+
 // Correos de la reserva: si uno no salió, se ve el motivo y se puede reintentar (sin duplicarlo); «Reenviar» manda otra
 // vez el de su estado. `r`: la reserva con los pagos del grupo (groupMoney), para elegir el correo de su estado.
 function EmailsCard({ r, emails, off }: { r: Reservation; emails: EmailRecord[]; off: ReadonlySet<EmailTemplateKind> }) {
   const { reload, toast, onAuthError, now, ask } = useAdmin();
   const [busy, setBusy] = useState<string | null>(null);
   const kind = stateEmailKind(r);
-  if (!emails.length && !kind) return null;
+  // Finalizada: invitar a reseñar ya, sin esperar el envío automático.
+  const review = r.status === "completed";
+  const reviewBlocked = review
+    ? manualInviteProblem({ status: r.status, email: r.guest.email }, { reviewed: false, disabled: off.has(STAGE_EMAIL.after_checkout) })
+    : null;
+  if (!emails.length && !kind && !review) return null;
   const blocked = !kind ? "" : off.has(kind) ? "Este correo está apagado en Correos." : !hasEmail(r.guest.email) ? "El huésped no tiene un correo válido." : "";
   const retry = async (id: string) => {
     setBusy(id);
@@ -1496,13 +1525,33 @@ function EmailsCard({ r, emails, off }: { r: Reservation; emails: EmailRecord[];
       title="Correos"
       subtitle="Los de la reserva salen solos: al crearla, al confirmarla, si se cancela o vence y dos días antes de la llegada."
       action={
-        kind && (
-          <Button size="sm" icon={<RefreshIcon size={14} />} disabled={!!blocked} title={blocked || undefined} onClick={() => ask(resendDialog(kind, r))}>
-            Reenviar
-          </Button>
+        (kind || review) && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {review && (
+              <Button
+                size="sm"
+                icon={<StarOutlineIcon size={14} />}
+                disabled={!!reviewBlocked}
+                title={reviewBlocked || undefined}
+                onClick={() => ask(reviewDialog(r))}
+              >
+                Invitar a reseñar
+              </Button>
+            )}
+            {kind && (
+              <Button size="sm" icon={<RefreshIcon size={14} />} disabled={!!blocked} title={blocked || undefined} onClick={() => ask(resendDialog(kind, r))}>
+                Reenviar
+              </Button>
+            )}
+          </div>
         )
       }
     >
+      {review && (
+        <p className="-mt-2 text-[12px] text-ink-muted">
+          {reviewBlocked || "«Invitar a reseñar» envía ya el correo con el enlace para calificar la estadía (sale solo después del check-out)."}
+        </p>
+      )}
       {kind && (
         <p className="-mt-2 text-[12px] text-ink-muted">
           {blocked || `Reenviar manda otra vez «${EMAIL_KIND[kind]}», el correo de su estado actual, a la dirección vigente.`}

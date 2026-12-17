@@ -50,11 +50,17 @@ export function manualPaymentNote(method: PayMethod | "" | undefined, note: stri
   return [label, text].filter(Boolean).join(" · ").slice(0, 300) || "Registrado por el equipo";
 }
 
-/* ───────────── Sin plazo para el abono ───────────── */
+/* ───────────── Plazo para pagar el abono ───────────── */
 
-// Una reserva sin abono no aparta fechas ni tiene plazo para pagar: sigue pendiente hasta el final de su día de llegada
-// (hora de Colombia) y ahí vence. Si otra reserva paga esas fechas antes, la base de datos la corre a las próximas libres.
-// La base de datos fija esta misma fecha (trigger reservations_unpaid_until_arrival); aquí se usa para mostrarla.
+// Una reserva aparta su cabaña desde que se crea y tiene 24 horas para pagar el abono, sin pasar del final de su día de
+// llegada; si no, vence y la cabaña queda libre. Con un comprobante por revisar no vence antes de llegar. La base de datos
+// fija el plazo (trigger reservations_unpaid_until_arrival, renew_hold y payment_proofs_hold); aquí se calcula igual para
+// mostrarlo sin conexión y en modo simulado.
+export const HOLD_HOURS = 24;
+export const holdUntil = (checkIn: string, from: string | number = Date.now()) =>
+  new Date(Math.min(new Date(from).getTime() + HOLD_HOURS * 36e5, Date.parse(unpaidUntil(checkIn)))).toISOString();
+
+// Final del día de llegada (hora de Colombia): lo más que puede durar el plazo.
 export function unpaidUntil(checkIn: string) {
   return new Date(Date.parse(`${checkIn}T00:00:00-05:00`) + 864e5).toISOString();
 }
@@ -78,8 +84,8 @@ export function moneyOf(r: Money) {
 
 /**
  * Etapa de la reserva para el huésped:
- * awaiting_deposit   falta el abono o el total: la reserva aún no está confirmada ni aparta las fechas
- * hold_expired       llegó el día de llegada sin abono
+ * awaiting_deposit   falta el abono o el total: la reserva aparta la cabaña hasta su plazo, pero aún no está confirmada
+ * hold_expired       pasó el plazo sin abono: las fechas quedaron libres
  * confirmed          reserva confirmada (si queda saldo, se paga antes de llegar o en recepción)
  * balance_due        en estadía con saldo pendiente
  * paid_in_full       en estadía con todo pagado (el equipo ya puede hacer el check-out)

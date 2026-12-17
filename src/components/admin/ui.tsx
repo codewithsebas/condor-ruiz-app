@@ -813,6 +813,39 @@ export function GroupedNavTabs({
   );
 }
 
+// Solo el interruptor, con `label` como nombre accesible (en una tabla o una fila, donde el rótulo va en la columna).
+export function SwitchButton({
+  checked,
+  onChange,
+  label,
+  id,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label?: string;
+  id?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative h-6 w-11 flex-none rounded-full transition-colors duration-150 disabled:opacity-50 ${checked ? "bg-ink" : "bg-line-strong"}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute top-0.5 left-0.5 size-5 rounded-full shadow-panel transition-[transform,background-color] duration-150 ${checked ? "translate-x-5" : ""} bg-[var(--surface,var(--color-canvas))]`}
+      />
+    </button>
+  );
+}
+
 export function Switch({
   checked,
   onChange,
@@ -835,20 +868,7 @@ export function Switch({
         </label>
         {description && <p className="mt-0.5 text-[12.5px] text-ink-muted">{description}</p>}
       </div>
-      <button
-        id={id}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 flex-none rounded-full transition-colors duration-150 disabled:opacity-50 ${checked ? "bg-ink" : "bg-line-strong"}`}
-      >
-        <span
-          aria-hidden="true"
-          className={`absolute top-0.5 left-0.5 size-5 rounded-full shadow-panel transition-[transform,background-color] duration-150 ${checked ? "translate-x-5" : ""} bg-[var(--surface,var(--color-canvas))]`}
-        />
-      </button>
+      <SwitchButton id={id} checked={checked} onChange={onChange} disabled={disabled} />
     </div>
   );
 }

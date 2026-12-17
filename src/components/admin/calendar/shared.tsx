@@ -8,15 +8,14 @@ import { pendingOf } from "@/lib/admin-metrics";
 import type { Block, CabinType, Reservation } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
 import { paths } from "@/components/admin/routes";
-import { createdShort } from "@/components/admin/shared";
+import { createdShort, fmtHold } from "@/components/admin/shared";
 
-// finde: viernes a domingo (las noches que más se venden). 2semanas: de lunes a domingo de la semana siguiente.
-export type CalView = "dia" | "finde" | "semana" | "2semanas" | "mes";
+// finde: viernes a domingo (las noches que más se venden).
+export type CalView = "dia" | "finde" | "semana" | "mes";
 
 export const CALENDAR_VIEWS: { value: CalView; label: string }[] = [
   { value: "finde", label: "Fin de semana" },
   { value: "semana", label: "Semana" },
-  { value: "2semanas", label: "2 semanas" },
   { value: "mes", label: "Mes" },
 ];
 
@@ -55,9 +54,10 @@ export const fridayOf = (d: string) => {
 };
 export const BLOCK_BG =
   "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-status-block) 32%, var(--color-panel)) 0 5px, color-mix(in srgb, var(--color-status-block) 14%, var(--color-panel)) 5px 10px)";
-// Noches ocupadas en Booking.com: azul suave (panel-theme.ts) con texto azul oscuro.
-export const BOOKING_BG = "var(--color-booking, #d6e4f8)";
-export const BOOKING_INK = "var(--color-booking-ink, #0b2f66)";
+// Noches ocupadas en Booking.com: el azul oscuro de la marca (panel-theme.ts) con logo y texto en blanco. Es la
+// única barra oscura: así no se confunde con los pasteles de los estados (reprogramada es lavanda).
+export const BOOKING_BG = "var(--color-booking, #003b95)";
+export const BOOKING_INK = "var(--color-booking-ink, #ffffff)";
 export const BOOKING_STYLE: CSSProperties = {
   background: BOOKING_BG,
   color: BOOKING_INK,
@@ -175,8 +175,6 @@ export function units(cabins: CabinType[], filter: string): Unit[] {
 }
 
 export const occupies = (r: Reservation, u: Unit) => r.cabinTypeId === u.cabin.id && r.unit === u.unit && !["cancelled", "expired"].includes(r.status);
-// Si aparta las noches: una reserva sin abono se dibuja en su cabaña tentativa, pero esas noches siguen libres.
-export const holds = (r: Reservation, u: Unit) => occupies(r, u) && r.status !== "pending_deposit";
 export const blocks = (b: Block, u: Unit) => b.cabinTypeId === u.cabin.id && b.unit === u.unit;
 
 /* ───────────── Contenido de los tooltips ───────────── */
@@ -202,7 +200,7 @@ export function ReservationTip({ r, cabin }: { r: Reservation; cabin: string }) 
         <span>Total {cop(r.quote.total)}</span>
         {p.total > 0 && <span className="text-yellow">Pendiente {cop(p.total)}</span>}
       </span>
-      {r.status === "pending_deposit" && <span className="text-yellow">Sin confirmar · no aparta las fechas hasta el abono</span>}
+      {r.status === "pending_deposit" && <span className="text-yellow">{`Sin confirmar · apartada hasta el ${fmtHold(r.depositDueAt)}`}</span>}
       <span className="text-paper/70">{createdShort(r, now)}</span>
       {isFromBooking(r) && (
         <span className="flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold" style={BOOKING_STYLE}>
@@ -225,7 +223,10 @@ export function BlockTip({ b, cabin }: { b: Block; cabin: string }) {
     <div className="flex flex-col gap-1">
       {isChannelBlock(b) ? (
         <>
-          <strong className="text-[13px]">Nueva reserva en Booking</strong>
+          <strong className="flex items-center gap-1.5 text-[13px]">
+            <BookingIcon size={16} className="flex-none" />
+            Nueva reserva en Booking
+          </strong>
           <span className="text-paper/85">{cabin}</span>
           <span>{`${fmtDate(b.from)} → ${fmtDate(addDays(b.to, 1))} · ${plural(nightsBetween(b.from, b.to) + 1, "noche", "noches")}`}</span>
           <span className="mt-0.5 border-t border-paper/15 pt-1.5 text-paper/60">Clic para completar los datos del huésped</span>

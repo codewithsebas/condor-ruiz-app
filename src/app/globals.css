@@ -682,6 +682,7 @@
   --font-display: var(--font-bebas), Impact, sans-serif;
   --font-body: var(--font-manrope), system-ui, sans-serif;
   --font-script: var(--font-caveat), cursive;
+  --font-title: var(--font-marcellus), Georgia, serif;
 }
 
 /* Márgenes laterales: el contenido se centra en `n` px con un mínimo de 16 px. */
@@ -956,6 +957,24 @@
     line-height: 0.92;
   }
 
+  /* Portada: rótulo en mayúsculas espaciadas sobre los títulos con serifa. El tono mezcla el acento con el texto para que
+     se lea sobre las tarjetas claras en todas las paletas. */
+  .overline-label {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--color-accent) 62%, var(--color-on-light));
+  }
+  .section-title {
+    font-family: var(--font-title);
+    font-weight: 400;
+    font-size: clamp(2rem, 4.2cqi, 3.25rem);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
   /* Letra manuscrita con destello */
   .kicker {
     display: flex;
@@ -1168,6 +1187,93 @@
   .dotted-top {
     border-top: 2px dotted var(--color-card-muted);
   }
+
+  /* Páginas del sitio (reservar, mi reserva, pago, políticas) con el diseño de la portada: fondo claro, tarjetas blancas,
+     títulos con serifa y botones de esquinas suaves. .site-page es el fondo; .site-light redefine dentro de él los colores y
+     las piezas comunes, y así las páginas no repiten clases. Todo sale de la paleta del panel. */
+  .site-page {
+    --page-accent: var(--color-accent);
+    --page-muted: var(--color-card-muted);
+    background: var(--color-card);
+    color: var(--color-on-light);
+  }
+  .site-light {
+    --color-card: #fff;
+    --color-card-muted: color-mix(in srgb, var(--page-muted) 60%, #fff);
+    --color-surface: var(--color-card-muted);
+    --color-on-dark: var(--color-on-light);
+    --color-on-dark-muted: var(--color-on-light-muted);
+    --color-accent: color-mix(in srgb, var(--page-accent) 62%, var(--color-on-light));
+    --radius-lg: 18px;
+    --radius-md: 12px;
+    color: var(--color-on-light);
+  }
+  .site-light .display,
+  .site-light .page-title {
+    font-family: var(--font-title);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .site-light .page-title {
+    padding-top: clamp(8px, 2vw, 24px);
+    font-size: clamp(2.1rem, 4.6vw, 3.25rem);
+    line-height: 1.1;
+  }
+  .site-light .page-title::after {
+    content: "";
+    display: block;
+    width: 56px;
+    height: 2px;
+    margin-top: 16px;
+    background: var(--color-highlight);
+  }
+  .site-light .btn {
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+  }
+  .site-light :is(.btn-outline-dark, .btn-outline-light) {
+    border-width: 1px;
+    border-color: color-mix(in srgb, var(--color-on-light) 38%, transparent);
+  }
+  .site-light :is(.btn-outline-dark, .btn-outline-light):not(:disabled):hover {
+    background: var(--color-card-muted);
+  }
+  .site-light .field-label {
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .site-light .field-input {
+    border: 1px solid color-mix(in srgb, var(--color-on-light) 26%, transparent);
+    border-radius: var(--radius-sm);
+    background: #fff;
+  }
+  .site-light .field-input[aria-invalid="true"],
+  .site-light .field-input[data-invalid="true"] {
+    border-color: var(--color-error);
+  }
+  .site-light .eyebrow {
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    font-size: 0.86rem;
+  }
+  .site-light .dotted-top {
+    border-top: 1px solid color-mix(in srgb, var(--color-on-light) 14%, transparent);
+  }
+  /* Las tarjetas blancas se separan del fondo con un filo y una sombra larga, como las de las cabañas en la portada. */
+  .site-light :where(.rounded-lg.bg-card) {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--color-on-light) 8%, transparent),
+      0 24px 44px -36px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* Divisiones punteadas del diseño anterior, en línea fina (fuera de las capas para ganarle a la utilidad). */
+.site-light .border-dotted {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--color-on-light) 12%, transparent);
 }
 
 /* Fondo del panel: un brillo frío muy difuminado arriba a la izquierda, detrás de la barra lateral (verde agua en

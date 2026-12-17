@@ -42,11 +42,11 @@ export type Database = {
     Tables: {
       activity_log: {
         Row: {
+          action: string
           actor_email: string | null
           actor_id: string | null
           actor_name: string | null
           actor_role: string | null
-          action: string
           changes: Json | null
           entity: string
           entity_id: string | null
@@ -60,12 +60,13 @@ export type Database = {
           tx_id: number | null
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
+          action: string
           actor_email?: string | null
           actor_id?: string | null
           actor_name?: string | null
           actor_role?: string | null
-          action: string
           changes?: Json | null
           entity: string
           entity_id?: string | null
@@ -80,11 +81,11 @@ export type Database = {
           user_agent?: string | null
         }
         Update: {
+          action?: string
           actor_email?: string | null
           actor_id?: string | null
           actor_name?: string | null
           actor_role?: string | null
-          action?: string
           changes?: Json | null
           entity?: string
           entity_id?: string | null
@@ -111,6 +112,7 @@ export type Database = {
           reservation_code: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           created_at?: string
@@ -152,6 +154,7 @@ export type Database = {
           to_date: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           bathroom_id: string
           created_at?: string
@@ -195,6 +198,7 @@ export type Database = {
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           cabin_type_id?: string | null
           created_at?: string
@@ -243,6 +247,7 @@ export type Database = {
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           cabin_type_id: string
           created_at?: string
@@ -289,6 +294,7 @@ export type Database = {
           ref: string | null
           result: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           detail?: string
@@ -324,6 +330,7 @@ export type Database = {
           total: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           check_in: string
           check_out: string
@@ -368,7 +375,7 @@ export type Database = {
           badge: string
           caracteristicas: string[]
           created_at: string
-          day_rates: Json
+          day_rates: NonNullable<Json>
           descripcion: string
           fotos: string[]
           id: string
@@ -376,20 +383,22 @@ export type Database = {
           nombre: string
           persona_adicional: number
           precio_pareja: number
-          precios_personas: Json
+          precios_personas: NonNullable<Json>
           sort: number
           unit_labels: string[]
           unit_names: string[]
           units: number
+          units_off_web: number[]
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           activa?: boolean
           badge?: string
           caracteristicas?: string[]
           created_at?: string
-          day_rates?: Json
+          day_rates?: NonNullable<Json>
           descripcion?: string
           fotos?: string[]
           id: string
@@ -397,11 +406,12 @@ export type Database = {
           nombre: string
           persona_adicional: number
           precio_pareja: number
-          precios_personas?: Json
+          precios_personas?: NonNullable<Json>
           sort?: number
           unit_labels?: string[]
           unit_names?: string[]
           units: number
+          units_off_web?: number[]
           updated_at?: string
           version?: number
         }
@@ -410,7 +420,7 @@ export type Database = {
           badge?: string
           caracteristicas?: string[]
           created_at?: string
-          day_rates?: Json
+          day_rates?: NonNullable<Json>
           descripcion?: string
           fotos?: string[]
           id?: string
@@ -418,11 +428,12 @@ export type Database = {
           nombre?: string
           persona_adicional?: number
           precio_pareja?: number
-          precios_personas?: Json
+          precios_personas?: NonNullable<Json>
           sort?: number
           unit_labels?: string[]
           unit_names?: string[]
           units?: number
+          units_off_web?: number[]
           updated_at?: string
           version?: number
         }
@@ -445,6 +456,7 @@ export type Database = {
           unit: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cabin_type_id: string
           created_at?: string
@@ -502,6 +514,7 @@ export type Database = {
           summary: string
           unit: number
         }
+        ComputedFields: never
         Insert: {
           cabin_type_id: string
           calendar_id: string
@@ -566,6 +579,7 @@ export type Database = {
           severity: string | null
           text: string
         }
+        ComputedFields: never
         Insert: {
           client_key: string
           client_op_id?: string | null
@@ -617,6 +631,7 @@ export type Database = {
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           client_key: string
           created_at?: string
@@ -653,6 +668,7 @@ export type Database = {
           version: number
           visible: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -687,7 +703,7 @@ export type Database = {
           kind: string
           last_error: string
           next_attempt_at: string
-          payload: Json
+          payload: NonNullable<Json>
           provider_id: string | null
           reservation_code: string | null
           sent_at: string | null
@@ -696,6 +712,7 @@ export type Database = {
           to_email: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           created_at?: string
@@ -705,7 +722,7 @@ export type Database = {
           kind: string
           last_error?: string
           next_attempt_at?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           provider_id?: string | null
           reservation_code?: string | null
           sent_at?: string | null
@@ -723,7 +740,7 @@ export type Database = {
           kind?: string
           last_error?: string
           next_attempt_at?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           provider_id?: string | null
           reservation_code?: string | null
           sent_at?: string | null
@@ -754,6 +771,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           closing?: string
           enabled?: boolean
@@ -778,6 +796,80 @@ export type Database = {
         }
         Relationships: []
       }
+      guest_reviews: {
+        Row: {
+          cabin_type_id: string
+          comment: string
+          created_at: string
+          guest_name: string
+          id: string
+          invitation_id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          published_at: string | null
+          rating: number
+          reservation_code: string
+          stage: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cabin_type_id: string
+          comment?: string
+          created_at?: string
+          guest_name: string
+          id?: string
+          invitation_id: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          published_at?: string | null
+          rating: number
+          reservation_code: string
+          stage: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          cabin_type_id?: string
+          comment?: string
+          created_at?: string
+          guest_name?: string
+          id?: string
+          invitation_id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          published_at?: string | null
+          rating?: number
+          reservation_code?: string
+          stage?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guest_reviews_cabin_type_id_fkey"
+            columns: ["cabin_type_id"]
+            isOneToOne: false
+            referencedRelation: "cabin_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guest_reviews_invitation_id_fkey"
+            columns: ["invitation_id"]
+            isOneToOne: true
+            referencedRelation: "review_invitations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guest_reviews_reservation_code_fkey"
+            columns: ["reservation_code"]
+            isOneToOne: false
+            referencedRelation: "reservations"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       online_payments: {
         Row: {
           amount: number
@@ -793,6 +885,7 @@ export type Database = {
           status: string
           tx_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -847,6 +940,7 @@ export type Database = {
           status: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_name: string
@@ -906,6 +1000,7 @@ export type Database = {
           status_detail: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           approved_at?: string | null
@@ -964,6 +1059,7 @@ export type Database = {
           p256dh: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -993,28 +1089,29 @@ export type Database = {
           activa: boolean
           cabin_type_id: string
           created_at: string
-          day_rates: Json
+          day_rates: NonNullable<Json>
           from_date: string
           id: string
           nombre: string
           persona_adicional: number
           precio_pareja: number
-          precios_personas: Json
+          precios_personas: NonNullable<Json>
           to_date: string
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           activa?: boolean
           cabin_type_id: string
           created_at?: string
-          day_rates?: Json
+          day_rates?: NonNullable<Json>
           from_date: string
           id?: string
           nombre: string
           persona_adicional: number
           precio_pareja: number
-          precios_personas?: Json
+          precios_personas?: NonNullable<Json>
           to_date: string
           updated_at?: string
           version?: number
@@ -1023,13 +1120,13 @@ export type Database = {
           activa?: boolean
           cabin_type_id?: string
           created_at?: string
-          day_rates?: Json
+          day_rates?: NonNullable<Json>
           from_date?: string
           id?: string
           nombre?: string
           persona_adicional?: number
           precio_pareja?: number
-          precios_personas?: Json
+          precios_personas?: NonNullable<Json>
           to_date?: string
           updated_at?: string
           version?: number
@@ -1053,6 +1150,7 @@ export type Database = {
           reservation_code: string
           text: string
         }
+        ComputedFields: never
         Insert: {
           client_op_id?: string | null
           created_at?: string
@@ -1081,6 +1179,7 @@ export type Database = {
       }
       reservations: {
         Row: {
+          addons: NonNullable<Json>
           adults: number
           balance_paid_at: string | null
           cabin_type_id: string
@@ -1088,17 +1187,17 @@ export type Database = {
           check_in: string
           check_out: string
           checked_in_at: string | null
+          checked_out_at: string | null
           children: number
           client_key: string | null
           code: string
           commission: number
-          consents: Json
-          addons: Json
-          companions: Json
+          companions: NonNullable<Json>
+          consents: NonNullable<Json>
           created_at: string
           created_by: string | null
           created_by_name: string | null
-          decoration: Json
+          decoration: NonNullable<Json>
           deposit_due_at: string
           deposit_paid_at: string | null
           estimated_arrival: string
@@ -1113,8 +1212,8 @@ export type Database = {
           idempotency_key: string | null
           live_key: string
           paid_amount: number
-          pet: Json
-          quote: Json
+          pet: NonNullable<Json>
+          quote: NonNullable<Json>
           source: string
           special_requests: string
           status: Database["public"]["Enums"]["reservation_status"]
@@ -1122,7 +1221,9 @@ export type Database = {
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
+          addons?: NonNullable<Json>
           adults: number
           balance_paid_at?: string | null
           cabin_type_id: string
@@ -1130,17 +1231,17 @@ export type Database = {
           check_in: string
           check_out: string
           checked_in_at?: string | null
+          checked_out_at?: string | null
           children?: number
-          client_key?: string | null
+          client_key?: never
           code: string
           commission?: number
-          consents: Json
-          addons?: Json
-          companions?: Json
+          companions?: NonNullable<Json>
+          consents: NonNullable<Json>
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
-          decoration?: Json
+          decoration?: NonNullable<Json>
           deposit_due_at: string
           deposit_paid_at?: string | null
           estimated_arrival: string
@@ -1155,8 +1256,8 @@ export type Database = {
           idempotency_key?: string | null
           live_key?: string
           paid_amount?: number
-          pet?: Json
-          quote: Json
+          pet?: NonNullable<Json>
+          quote: NonNullable<Json>
           source?: string
           special_requests?: string
           status?: Database["public"]["Enums"]["reservation_status"]
@@ -1165,6 +1266,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          addons?: NonNullable<Json>
           adults?: number
           balance_paid_at?: string | null
           cabin_type_id?: string
@@ -1172,17 +1274,17 @@ export type Database = {
           check_in?: string
           check_out?: string
           checked_in_at?: string | null
+          checked_out_at?: string | null
           children?: number
-          client_key?: string | null
+          client_key?: never
           code?: string
           commission?: number
-          consents?: Json
-          addons?: Json
-          companions?: Json
+          companions?: NonNullable<Json>
+          consents?: NonNullable<Json>
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
-          decoration?: Json
+          decoration?: NonNullable<Json>
           deposit_due_at?: string
           deposit_paid_at?: string | null
           estimated_arrival?: string
@@ -1197,8 +1299,8 @@ export type Database = {
           idempotency_key?: string | null
           live_key?: string
           paid_amount?: number
-          pet?: Json
-          quote?: Json
+          pet?: NonNullable<Json>
+          quote?: NonNullable<Json>
           source?: string
           special_requests?: string
           status?: Database["public"]["Enums"]["reservation_status"]
@@ -1216,12 +1318,96 @@ export type Database = {
           },
         ]
       }
+      review_invitations: {
+        Row: {
+          cabin_type_id: string
+          created_at: string
+          email: string
+          expires_at: string
+          guest_name: string
+          id: string
+          nonce: string
+          reservation_code: string
+          stage: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cabin_type_id: string
+          created_at?: string
+          email: string
+          expires_at: string
+          guest_name: string
+          id?: string
+          nonce?: string
+          reservation_code: string
+          stage: string
+          used_at?: string | null
+        }
+        Update: {
+          cabin_type_id?: string
+          created_at?: string
+          email?: string
+          expires_at?: string
+          guest_name?: string
+          id?: string
+          nonce?: string
+          reservation_code?: string
+          stage?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_invitations_cabin_type_id_fkey"
+            columns: ["cabin_type_id"]
+            isOneToOne: false
+            referencedRelation: "cabin_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_invitations_reservation_code_fkey"
+            columns: ["reservation_code"]
+            isOneToOne: false
+            referencedRelation: "reservations"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      review_settings: {
+        Row: {
+          after_delay_hours: number
+          id: boolean
+          link_valid_days: number
+          stay_delay_hours: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          after_delay_hours?: number
+          id?: boolean
+          link_valid_days?: number
+          stay_delay_hours?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          after_delay_hours?: number
+          id?: boolean
+          link_valid_days?: number
+          stay_delay_hours?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       site_photos: {
         Row: {
           path: string
           slot: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           path: string
           slot: string
@@ -1242,6 +1428,7 @@ export type Database = {
           sort: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           answer: string
           id?: string
@@ -1271,6 +1458,7 @@ export type Database = {
           version: number
           visible: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -1302,26 +1490,27 @@ export type Database = {
           check_in_end: string
           check_in_start: string
           check_out_time: string
-          content: Json
+          content: NonNullable<Json>
           deposit_pct: number
           id: boolean
           phones: string[]
           rnt: string
-          theme: Json
+          theme: NonNullable<Json>
           updated_at: string
           version: number
           whatsapp: string
         }
+        ComputedFields: never
         Insert: {
           check_in_end: string
           check_in_start: string
           check_out_time: string
-          content?: Json
+          content?: NonNullable<Json>
           deposit_pct?: number
           id?: boolean
           phones: string[]
           rnt?: string
-          theme?: Json
+          theme?: NonNullable<Json>
           updated_at?: string
           version?: number
           whatsapp: string
@@ -1330,12 +1519,12 @@ export type Database = {
           check_in_end?: string
           check_in_start?: string
           check_out_time?: string
-          content?: Json
+          content?: NonNullable<Json>
           deposit_pct?: number
           id?: boolean
           phones?: string[]
           rnt?: string
-          theme?: Json
+          theme?: NonNullable<Json>
           updated_at?: string
           version?: number
           whatsapp?: string
@@ -1351,6 +1540,7 @@ export type Database = {
           seq: number
           tx: unknown
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           collection: string
@@ -1379,6 +1569,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           finished_at?: string | null
           http_status?: number | null
@@ -1404,6 +1595,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      activity_diff: { Args: { p_new: Json; p_old: Json }; Returns: Json }
+      activity_value: { Args: { p_key: string; p_value: Json }; Returns: Json }
       apply_approved_payment: {
         Args: { p_payment_id: string }
         Returns: string
@@ -1425,6 +1618,20 @@ export type Database = {
         }
         Returns: string
       }
+      apply_payment: {
+        Args: {
+          p_amount?: number
+          p_cash?: number
+          p_code: string
+          p_kind: Database["public"]["Enums"]["payment_kind"]
+          p_method?: string
+          p_note?: string
+          p_occurred_at?: string
+          p_op_id?: string
+          p_provider?: string
+        }
+        Returns: Json
+      }
       bump_unpaid: {
         Args: { p_from: string; p_to: string; p_type: string }
         Returns: undefined
@@ -1443,7 +1650,14 @@ export type Database = {
         }
         Returns: string
       }
-      enqueue_arrival_reminders: { Args: never; Returns: undefined }
+      enqueue_arrival_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      enqueue_review_invitations: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       free_unit: {
         Args: {
           p_ci: string
@@ -1455,10 +1669,10 @@ export type Database = {
         }
         Returns: number
       }
-      is_admin: { Args: never; Returns: boolean }
-      is_staff: { Args: never; Returns: boolean }
-      is_superadmin: { Args: never; Returns: boolean }
-      panel_role: { Args: never; Returns: string }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_superadmin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      panel_role: { Args: Record<PropertyKey, never>; Returns: string }
       place_unpaid: {
         Args: {
           p_members: Database["public"]["Tables"]["reservations"]["Row"][]
@@ -1466,7 +1680,7 @@ export type Database = {
         }
         Returns: number[]
       }
-      purge_sync_log: { Args: never; Returns: undefined }
+      purge_sync_log: { Args: Record<PropertyKey, never>; Returns: undefined }
       register_manual_payment: {
         Args: {
           p_amount?: number
@@ -1480,6 +1694,24 @@ export type Database = {
         }
         Returns: Json
       }
+      renew_hold: { Args: { p_code: string }; Returns: undefined }
+      request_booking_mail_sync: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      request_channel_sync: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      request_email_dispatch: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      run_auto_checkouts: { Args: Record<PropertyKey, never>; Returns: number }
+      run_payment_deadlines: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       settle_online_payment: {
         Args: {
           p_detail?: string
@@ -1490,12 +1722,37 @@ export type Database = {
         }
         Returns: Json
       }
-      request_booking_mail_sync: { Args: never; Returns: undefined }
-      request_channel_sync: { Args: never; Returns: undefined }
-      request_email_dispatch: { Args: never; Returns: undefined }
-      run_auto_checkouts: { Args: never; Returns: number }
-      run_payment_deadlines: { Args: never; Returns: undefined }
-      sync_cursor: { Args: never; Returns: string }
+      submit_guest_review: {
+        Args: {
+          p_comment: string
+          p_invitation: string
+          p_name: string
+          p_rating: number
+        }
+        Returns: {
+          cabin_type_id: string
+          comment: string
+          created_at: string
+          guest_name: string
+          id: string
+          invitation_id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          published_at: string | null
+          rating: number
+          reservation_code: string
+          stage: string
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "guest_reviews"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      sync_cursor: { Args: Record<PropertyKey, never>; Returns: string }
       sync_pull: { Args: { p_cursor: string; p_limit?: number }; Returns: Json }
     }
     Enums: {

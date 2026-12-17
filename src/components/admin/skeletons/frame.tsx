@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import type { CSSProperties } from "react";
 import { BellIcon, MenuIcon, SearchIcon, SettingsIcon } from "@/components/ui/icons";
 import { BrandName, Logo } from "@/components/brand/logo";
-import { CondorAlado } from "@/components/brand/condor-alado";
 import { Marca } from "@/components/brand/marca";
 import { PanelFooter } from "@/components/admin/footer";
 import { PREF, usePref } from "@/components/admin/prefs";
@@ -105,7 +104,7 @@ export function PanelSkeleton() {
   );
 }
 
-// Barra lateral: el cóndor, los grupos con su nombre y cada módulo en gris (el menú final depende del rol). El módulo
+// Barra lateral: el nombre, los grupos con su nombre y cada módulo en gris (el menú final depende del rol). El módulo
 // abierto ya lleva su píldora blanca. `mini`: barra contraída, solo los iconos en columna.
 function SidebarSkeleton({ current, mini }: { current: ReturnType<typeof moduleOf>; mini: boolean }) {
   const widths = ["9ch", "7ch", "11ch", "8ch", "6ch", "12ch", "10ch"];
@@ -113,18 +112,8 @@ function SidebarSkeleton({ current, mini }: { current: ReturnType<typeof moduleO
   return (
     <aside aria-hidden="true" className="sticky top-0 z-40 hidden h-dvh w-(--admin-sidebar) flex-none p-3 lg:block">
       <div className="relative flex h-full flex-col text-ink">
-        <span className={`flex min-w-0 items-center rounded-[20px] pt-3 pb-3 ${mini ? "justify-center" : "px-3.5"}`}>
-          {mini ? (
-            <span className="flex flex-col items-center gap-1.5">
-              <CondorAlado width={64} />
-              <Marca parte="nombre" width={62} />
-            </span>
-          ) : (
-            <span className="flex flex-col items-center gap-2">
-              <CondorAlado width={196} />
-              <Marca parte="nombre" width={150} />
-            </span>
-          )}
+        <span className={`flex min-w-0 items-center justify-center rounded-[20px] pt-3 pb-6 ${mini ? "" : "px-[18px]"}`}>
+          <Marca parte="nombre" width={mini ? 62 : 192} />
         </span>
         <div className={`nav-fade no-scrollbar flex-1 overflow-y-auto pb-4 ${mini ? "" : "px-1"}`}>
           <div className={`flex flex-col ${mini ? "gap-2.5" : "gap-2"}`}>

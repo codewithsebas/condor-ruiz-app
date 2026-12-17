@@ -1,5 +1,5 @@
 import { after, type NextRequest } from "next/server";
-import { computeQuote, depositDueAt, pickAddons, validateExtraCabins, validateReservation, withAddons } from "@/lib/booking";
+import { computeQuote, depositDueAt, offWebBlocks, pickAddons, validateExtraCabins, validateReservation, withAddons } from "@/lib/booking";
 import { todayISO } from "@/lib/format";
 import { loadDecorations, loadGroupRows, loadPricing, runDeadlines, toPublic, toPublicGroup } from "@/lib/server/db";
 import { fail, json, readJson, route } from "@/lib/server/http";
@@ -68,6 +68,9 @@ export const POST = route(async (req: NextRequest) => {
     deposit_due_at: depositDueAt(b.checkIn),
   };
 
+  // Por la web no se toman las cabañas que solo se reservan desde el panel.
+  const closed = offWebBlocks(types, b.checkIn, b.checkOut);
+
   // Reserva con varias cabañas: mismas fechas y huésped; cada una con sus personas y su tarifa.
   if (b.more?.length) {
     const group = await holdGroup(
@@ -88,7 +91,7 @@ export const POST = route(async (req: NextRequest) => {
           };
         }),
       ],
-      { units: units as Record<string, number> },
+      { units: units as Record<string, number>, closed },
     );
     if ("rows" in group) {
       after(() => processOutbox(siteUrl(originOf(req))));
@@ -101,7 +104,7 @@ export const POST = route(async (req: NextRequest) => {
     return fail(409, "DATES_UNAVAILABLE");
   }
 
-  const held = await holdReservation(sb, row, { units: units[type.id] ?? 0 });
+  const held = await holdReservation(sb, row, { units: units[type.id] ?? 0, closed });
   if ("row" in held) {
     // La base de datos encoló la «Reserva recibida» para el huésped y el aviso al negocio: salen después de responder.
     after(() => processOutbox(siteUrl(originOf(req))));

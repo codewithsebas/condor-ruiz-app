@@ -15,11 +15,17 @@ function onlyUnit(occ: Occupancy, units: number, typeId: string, unit: number, c
 }
 
 // Retiene una cabaña para una reserva nueva (del sitio o del panel) y la inserta pendiente de abono.
+// `closed`: cabañas que esta reserva no puede tomar (las que no se reservan por la web, offWebBlocks).
 // La restricción de exclusión resuelve reservas simultáneas: si otra solicitud tomó la unidad, se recalcula y se intenta de nuevo.
-export async function holdReservation(sb: Db, row: NewReservation, opts: { units: number; unit?: number | null; code?: string }): Promise<HoldResult> {
+export async function holdReservation(
+  sb: Db,
+  row: NewReservation,
+  opts: { units: number; unit?: number | null; code?: string; closed?: Occupancy["blocks"] },
+): Promise<HoldResult> {
   const typeId = row.cabin_type_id;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const loaded = await loadOccupancy(sb, row.check_in, addDays(row.check_out, -1), typeId);
+    const found = await loadOccupancy(sb, row.check_in, addDays(row.check_out, -1), typeId);
+    const loaded = { ...found, blocks: [...found.blocks, ...(opts.closed ?? [])] };
     const occ = opts.unit ? onlyUnit(loaded, opts.units, typeId, opts.unit, row.check_in, row.check_out) : loaded;
     const unit = findUnit(occ, opts.units, typeId, row.check_in, row.check_out);
     if (!unit) return { error: "DATES_UNAVAILABLE" };
@@ -44,12 +50,15 @@ export async function holdReservation(sb: Db, row: NewReservation, opts: { units
 export async function holdGroup(
   sb: Db,
   rows: (NewReservation & { unit: number | null })[],
-  opts: { units: Record<string, number>; code?: string },
+  opts: { units: Record<string, number>; code?: string; closed?: Occupancy["blocks"] },
 ): Promise<{ rows: Tables<"reservations">[] } | { error: "DATES_UNAVAILABLE" | "IDEMPOTENCY_CONFLICT" | "ID_TAKEN" }> {
   const { check_in: ci, check_out: co } = rows[0];
   for (let attempt = 0; attempt < 4; attempt++) {
     const occByType = new Map<string, Occupancy>();
-    for (const typeId of new Set(rows.map((r) => r.cabin_type_id))) occByType.set(typeId, await loadOccupancy(sb, ci, addDays(co, -1), typeId));
+    for (const typeId of new Set(rows.map((r) => r.cabin_type_id))) {
+      const found = await loadOccupancy(sb, ci, addDays(co, -1), typeId);
+      occByType.set(typeId, { ...found, blocks: [...found.blocks, ...(opts.closed ?? [])] });
+    }
     const units: number[] = [];
     for (const r of rows) {
       const typeId = r.cabin_type_id;

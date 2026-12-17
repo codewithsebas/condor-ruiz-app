@@ -10,7 +10,7 @@ import {
   withAddons,
   withTotal,
 } from "@/lib/booking";
-import { unpaidUntil } from "@/lib/payments";
+import { holdUntil } from "@/lib/payments";
 import { loadDecorations, loadPricing, runDeadlines, toReservation } from "@/lib/server/db";
 import { fail, json, operationDay, readJson, requireStaff, syncRoute } from "@/lib/server/http";
 import { processOutbox } from "@/lib/server/mailer";
@@ -22,7 +22,7 @@ import type { ManualReservationInput, ManualReservationResult } from "@/lib/type
 const validation = (fields: Record<string, string>) => fail(422, "VALIDATION_ERROR", { fields });
 
 // POST /api/admin/reservations → 201 { reservation }. Reserva tomada por el equipo (WhatsApp, teléfono, en persona):
-// retiene la cabaña con las mismas reglas de disponibilidad que la web y queda pendiente de abono hasta el plazo elegido.
+// retiene la cabaña con las mismas reglas de disponibilidad que la web y queda pendiente de abono hasta su plazo (24 horas).
 // El equipo registra el abono cuando lo recibe; si no llega a tiempo, las fechas se liberan solas.
 export const POST = syncRoute(async (req: NextRequest) => {
   const { me, error } = await requireStaff();
@@ -87,7 +87,7 @@ export const POST = syncRoute(async (req: NextRequest) => {
     consents: { policies: false, dataProcessing: false, marketing: false },
     quote: finalQuote,
     addons,
-    deposit_due_at: unpaidUntil(input.checkIn), // sin plazo: hasta su día de llegada
+    deposit_due_at: holdUntil(input.checkIn),
   };
 
   if (cabins.length > 1) {

@@ -278,7 +278,7 @@ function TemplateEditor({
   updated: string | null;
   onSave: (t: EmailTexts) => Promise<Partial<Record<EmailTextKey, string>> | null>;
 }) {
-  const { c } = useSite();
+  const { c, theme: siteTheme } = useSite();
   const meta = EMAIL_CATALOG.find((e) => e.kind === kind)!;
   const saved = textsOf(row);
   const [t, setT] = useState<EmailTexts>(saved);
@@ -291,9 +291,9 @@ function TemplateEditor({
   const err = (k: EmailTextKey) => local[k] || server[k];
 
   const preview = useMemo(() => {
-    const e = sampleEmail({ ...c, emailTexts: overridesOf([{ kind, ...t }]) }, kind);
+    const e = sampleEmail({ ...c, theme: siteTheme, emailTexts: overridesOf([{ kind, ...t }]) }, kind);
     return { ...e, html: previewEmailTheme(e.html, theme === "oscuro") };
-  }, [c, kind, t, theme]);
+  }, [c, siteTheme, kind, t, theme]);
 
   // Agrega la variable donde está el cursor del último campo usado.
   const insert = (v: string) => {

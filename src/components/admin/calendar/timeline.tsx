@@ -24,7 +24,6 @@ import {
   blockStyle,
   blocks,
   kfmt,
-  holds,
   occupies,
   openInModal,
   units,
@@ -70,7 +69,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onStay, onOpe
   // aire; un mes completo, apretado. Desde 22 px cabe la tarifa.
   const half = n <= 3 ? (compact ? 22 : 48) : n <= 7 ? (compact ? 14 : 30) : n <= 16 ? (compact ? 12 : width < 900 ? 14 : 22) : 10;
   const showRates = half >= 22;
-  // Si el periodo no cabe (dos semanas en el celular) la tabla se desplaza a lo ancho. La fila de los días no queda fija
+  // Si el periodo no cabe (una pantalla muy angosta) la tabla se desplaza a lo ancho. La fila de los días no queda fija
   // al bajar: se desplaza con la página.
   const overflows = label + n * 2 * half > width;
 
@@ -93,7 +92,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onStay, onOpe
   }, [from]);
 
   const free = (u: Unit, d: string) =>
-    !data.reservations.some((r) => holds(r, u) && r.checkIn <= d && d < r.checkOut) && !calBlocks.some((b) => blocks(b, u) && b.from <= d && d <= b.to);
+    !data.reservations.some((r) => occupies(r, u) && r.checkIn <= d && d < r.checkOut) && !calBlocks.some((b) => blocks(b, u) && b.from <= d && d <= b.to);
 
   // Noches libres seguidas desde `a` hacia `target` (dentro del periodo y desde hoy): la selección no salta reservas.
   const reach = (u: Unit, a: string, target: string) => {
@@ -325,39 +324,49 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onStay, onOpe
                   );
                 })}
 
-                {/* Bloqueos */}
+                {/* Bloqueos (días completos) y noches de Booking (como las reservas: de la tarde de llegada a la mañana de salida) */}
                 {calBlocks
                   .filter((b) => blocks(b, u) && b.from <= to && b.to >= from)
                   .map((b) => {
-                    const start = b.from < from ? 2 : 2 + idx(b.from) * 2;
-                    const end = b.to > to ? 2 + n * 2 : 2 + (idx(b.to) + 1) * 2;
+                    const stay = isChannelBlock(b);
+                    const shift = stay ? 1 : 0; // media jornada
                     // Si sigue antes o después del periodo visible, ese lado queda recto y sin margen (como las reservas).
-                    const cut = { l: b.from < from, r: b.to > to };
+                    // En una estadía, `to` es la última noche: si cae el último día visible, la salida ya queda por fuera.
+                    const cut = { l: b.from < from, r: stay ? b.to >= to : b.to > to };
+                    const start = cut.l ? 2 : 2 + idx(b.from) * 2 + shift;
+                    const end = cut.r ? 2 + n * 2 : 2 + (idx(b.to) + 1) * 2 + shift;
                     return (
                       <Link
                         key={b.id}
                         href={blockHref(b)}
                         onClick={
-                          isChannelBlock(b)
+                          stay
                             ? (e) => {
                                 e.preventDefault();
                                 onStay(channelStayIdOf(b));
                               }
                             : undefined
                         }
-                        aria-label={`${isChannelBlock(b) ? CHANNEL_NAME : `Bloqueo ${b.reason}`}, ${fmtDate(b.from)} a ${fmtDate(b.to)}`}
+                        aria-label={`${stay ? CHANNEL_NAME : `Bloqueo ${b.reason}`}, ${fmtDate(b.from)} a ${fmtDate(stay ? addDays(b.to, 1) : b.to)}`}
                         {...tip(() => <BlockTip b={b} cabin={cabinLabel(b.cabinTypeId, b.unit)} />)}
-                        className={`@container relative z-1 my-auto flex h-[30px] min-w-0 items-center gap-1.5 overflow-hidden px-2.5 text-left text-[12px] font-semibold text-ink-muted transition-[filter,box-shadow] duration-150 hover:shadow-panel hover:brightness-95 ${
+                        className={`@container relative z-1 my-auto flex h-[30px] min-w-0 items-center gap-1.5 overflow-hidden ${stay ? "" : "px-2.5"} text-left text-[12px] font-semibold text-ink-muted transition-[filter,box-shadow] duration-150 hover:shadow-panel hover:brightness-95 ${
                           cut.l ? "rounded-l-none" : "ml-0.5 rounded-l-full"
                         } ${cut.r ? "rounded-r-none" : "mr-0.5 rounded-r-full"}`}
                         style={{ gridRow, gridColumn: `${start} / ${end}`, ...blockStyle(b) }}
                       >
-                        {isChannelBlock(b) ? (
-                          <BookingIcon size={13} className="hidden flex-none @min-[48px]:block" />
+                        {/* Booking: siempre el logo y «Reserva»; si no cabe, se corta con puntos suspensivos («Rese…»). En una noche
+                            angosta los márgenes se aprietan para que se lea lo más posible. */}
+                        {stay ? (
+                          <span className="flex w-full min-w-0 items-center gap-[3px] pr-0.5 pl-1.5 text-[11px] @min-[90px]:gap-1.5 @min-[90px]:px-2.5 @min-[90px]:text-[12px]">
+                            <BookingIcon size={16} className="size-[13px] flex-none @min-[90px]:size-4" />
+                            <span className="min-w-0 truncate">Reserva</span>
+                          </span>
                         ) : (
-                          <BanIcon size={13} className="hidden flex-none @min-[48px]:block" />
+                          <>
+                            <BanIcon size={13} className="hidden flex-none @min-[48px]:block" />
+                            <span className="truncate">{b.reason}</span>
+                          </>
                         )}
-                        <span className="truncate">{b.reason}</span>
                       </Link>
                     );
                   })}

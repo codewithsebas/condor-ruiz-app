@@ -1,6 +1,6 @@
 "use client";
 
-// Comprobantes de pago: tarjeta con acciones, visor privado y aprobación/rechazo.
+// Comprobantes de pago: tarjeta y fila de tabla con acciones, visor privado y aprobación/rechazo.
 // Se usan en la ficha de la reserva y en el módulo de Pagos (misma lógica, mismo aspecto).
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import { cop, download, timeAgo } from "@/lib/format";
 import { proofAmountOf } from "@/lib/payments";
 import type { PaymentProof, Reservation } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
+import { CELL, CELL_FIRST, CELL_LAST, CELL_SUB, LIST_ROW, LIST_ROW_HOVER, rowClick } from "@/components/admin/list-table";
 import { paths } from "@/components/admin/routes";
 import { Badge, Button, Callout, IconButton, Modal, ModalPresence, Spinner, buttonClass, type Tone } from "@/components/admin/ui";
 
@@ -82,56 +83,105 @@ function useProofReview() {
   return { approve, reject };
 }
 
-// Un comprobante con su estado y acciones. `r` (la reserva) añade el contexto del huésped cuando se lista fuera de la ficha.
-export function ProofCard({ p, r, showReservation = false }: { p: PaymentProof; r?: Reservation; showReservation?: boolean }) {
+// Un comprobante con su estado y acciones, en la ficha de su reserva.
+export function ProofCard({ p, r }: { p: PaymentProof; r?: Reservation }) {
   const { now } = useAdmin();
-  const { approve, reject } = useProofReview();
-  const [viewing, setViewing] = useState(false);
   const st = PROOF_STATUS[p.status];
   return (
     <li className={`flex flex-col gap-2.5 rounded-[18px] p-3.5 ${p.status === "pending" ? "bg-blue-soft" : "bg-canvas/60"}`}>
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-full bg-paper text-ink-muted">
-          {p.mime === "application/pdf" ? <FileTextIcon size={18} /> : <ImageIcon size={18} />}
-        </span>
+        <ProofIcon p={p} />
         <div className="min-w-0 flex-1">
-          {showReservation && r && (
-            <p className="truncate text-[14px] font-semibold text-ink">
-              {r.guest.fullName} <span className="font-medium text-ink-muted">· {r.code}</span>
-            </p>
-          )}
-          <p className={`truncate ${showReservation ? "text-[13px] text-ink" : "text-[14px] font-semibold text-ink"}`}>{p.fileName}</p>
-          <p className="text-[12px] text-ink-muted">
-            {kb(p.size)} · {p.mime === "application/pdf" ? "PDF" : "Imagen"} · {timeAgo(p.createdAt, now)}
-            {showReservation && r ? ` · abono ${cop(r.quote.deposit)}` : ""}
-          </p>
+          <p className="truncate text-[14px] font-semibold text-ink">{p.fileName}</p>
+          <p className="text-[12px] text-ink-muted">{fileInfo(p, now)}</p>
         </div>
         <Badge tone={st.tone}>{st.label}</Badge>
       </div>
       {p.note && <p className="rounded-[12px] bg-paper/70 px-3 py-2 text-[13px] text-ink">«{p.note}»</p>}
       {p.status === "rejected" && p.reviewNote && <p className="text-[12.5px] text-error">Motivo: {p.reviewNote}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" icon={<EyeIcon size={14} />} onClick={() => setViewing(true)}>
-          Ver
-        </Button>
-        {p.status === "pending" && (
-          <>
-            <Button size="sm" variant="primary" icon={<CheckIcon size={14} />} onClick={() => approve(p, r)}>
-              Aprobar
-            </Button>
-            <Button size="sm" variant="danger-ghost" icon={<CloseIcon size={14} />} onClick={() => reject(p)}>
-              Rechazar
-            </Button>
-          </>
-        )}
-        {showReservation && (
-          <Link href={paths.reserva(p.reservationCode)} className={buttonClass("ghost", "sm", "sm:ml-auto")}>
-            Ver reserva
-          </Link>
-        )}
-      </div>
-      <ModalPresence>{viewing && <ProofViewer p={p} onClose={() => setViewing(false)} />}</ModalPresence>
+      <ProofActions p={p} r={r} className="flex-wrap gap-2" />
     </li>
+  );
+}
+
+// El mismo comprobante como fila de la tabla de Pagos, con su huésped y el abono esperado.
+export function ProofRow({ p, r }: { p: PaymentProof; r?: Reservation }) {
+  const { now, openReservation } = useAdmin();
+  const st = PROOF_STATUS[p.status];
+  const notes = (
+    <>
+      {p.note && <span className="block text-[12.5px] break-words text-ink">«{p.note}»</span>}
+      {p.status === "rejected" && p.reviewNote && <span className="block text-[12.5px] break-words text-error">Motivo: {p.reviewNote}</span>}
+    </>
+  );
+  return (
+    <tr onClick={rowClick(() => openReservation(p.reservationCode))} className={`${LIST_ROW} ${LIST_ROW_HOVER}`}>
+      <td className={CELL_FIRST}>
+        <Link href={paths.reserva(p.reservationCode)} className="block truncate text-[14px] font-semibold text-ink hover:underline">
+          {r?.guest.fullName ?? p.reservationCode}
+        </Link>
+        {r && <span className={`${CELL_SUB} font-medium`}>{p.reservationCode}</span>}
+        <span className="block md:hidden">
+          <span className={CELL_SUB}>{fileInfo(p, now)}</span>
+          {notes}
+        </span>
+      </td>
+      <td className={`${CELL} hidden max-w-[340px] md:table-cell`}>
+        <span className="flex items-start gap-2.5">
+          <ProofIcon p={p} small />
+          <span className="min-w-0">
+            <span className="block truncate text-ink">{p.fileName}</span>
+            <span className={CELL_SUB}>{fileInfo(p, now)}</span>
+            {notes}
+          </span>
+        </span>
+      </td>
+      <td className={`${CELL} hidden text-right font-semibold whitespace-nowrap text-ink tabular-nums lg:table-cell`}>{r ? cop(r.quote.deposit) : "—"}</td>
+      <td className={`${CELL} whitespace-nowrap`}>
+        <Badge tone={st.tone}>{st.label}</Badge>
+      </td>
+      <td className={CELL_LAST}>
+        <ProofActions p={p} r={r} className="justify-end gap-1" />
+      </td>
+    </tr>
+  );
+}
+
+const fileInfo = (p: PaymentProof, now: number) => `${kb(p.size)} · ${p.mime === "application/pdf" ? "PDF" : "Imagen"} · ${timeAgo(p.createdAt, now)}`;
+
+function ProofIcon({ p, small = false }: { p: PaymentProof; small?: boolean }) {
+  const Icon = p.mime === "application/pdf" ? FileTextIcon : ImageIcon;
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid flex-none place-items-center rounded-full text-ink-muted ${small ? "size-8 bg-panel ring-1 ring-line" : "size-10 bg-paper"}`}
+    >
+      <Icon size={small ? 15 : 18} />
+    </span>
+  );
+}
+
+// Ver el archivo y, si está por revisar, aprobarlo o rechazarlo.
+function ProofActions({ p, r, className }: { p: PaymentProof; r?: Reservation; className: string }) {
+  const { approve, reject } = useProofReview();
+  const [viewing, setViewing] = useState(false);
+  return (
+    <div className={`flex ${className}`}>
+      <Button size="sm" icon={<EyeIcon size={14} />} onClick={() => setViewing(true)}>
+        Ver
+      </Button>
+      {p.status === "pending" && (
+        <>
+          <Button size="sm" variant="primary" icon={<CheckIcon size={14} />} onClick={() => approve(p, r)}>
+            Aprobar
+          </Button>
+          <Button size="sm" variant="danger-ghost" icon={<CloseIcon size={14} />} onClick={() => reject(p)}>
+            Rechazar
+          </Button>
+        </>
+      )}
+      <ModalPresence>{viewing && <ProofViewer p={p} onClose={() => setViewing(false)} />}</ModalPresence>
+    </div>
   );
 }
 

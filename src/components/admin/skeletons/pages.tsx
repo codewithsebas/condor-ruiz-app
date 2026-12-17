@@ -4,10 +4,8 @@
 // fijos escritos y los datos en gris. `ModuleSkeleton` elige el de la ruta abierta (marco del panel, loading.tsx y el
 // Suspense del shell). Las demás páginas están en pages-more.tsx.
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
 import {
   AlertIcon,
-  BanIcon,
   BathIcon,
   BookingIcon,
   CalendarIcon,
@@ -33,7 +31,9 @@ import {
 } from "@/components/ui/icons";
 import { STATUS, todayISO } from "@/lib/format";
 import { NOTIFICATION_GROUPS } from "@/lib/notification-groups";
+import { CELL, CELL_FIRST, CELL_LAST, type Column, ListTable, RECEIVED_COLUMNS, RESERVATION_COLUMNS, clientColumns } from "@/components/admin/list-table";
 import { CALENDAR_VIEWS, DayName } from "@/components/admin/calendar/shared";
+import { PREF, usePref } from "@/components/admin/prefs";
 import { CONTENT_SECTIONS, MODULES, isContentSection, moduleOf } from "@/components/admin/routes";
 import {
   ActivitySkeleton,
@@ -136,20 +136,6 @@ export function ModuleSkeleton() {
 }
 
 /* ───────────── Piezas comunes de las listas ───────────── */
-
-// Grilla de tarjetas de las listas (una, dos o tres columnas según el ancho).
-export const CARD_GRID = "grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3";
-
-// Tarjeta de una lista: cuerpo y franja de acciones abajo.
-function ListCard({ children, actions, strip = false, className = "" }: { children: ReactNode; actions: ReactNode; strip?: boolean; className?: string }) {
-  return (
-    <li className={`relative flex min-w-0 flex-col overflow-hidden rounded-[22px] bg-paper ring-1 ring-line ring-inset ${className}`}>
-      {strip && <span className={`absolute inset-y-0 left-0 w-1.5 bg-ink/10 ${PULSE}`} />}
-      <div className={`flex min-w-0 flex-col gap-3 p-5 ${strip ? "pl-6" : ""}`}>{children}</div>
-      <div className={`mt-auto flex items-center justify-end gap-1 border-t border-line px-3 py-2 ${strip ? "pl-4" : ""}`}>{actions}</div>
-    </li>
-  );
-}
 
 const icons = (n: number) => Array.from({ length: n }, (_, i) => <IconBtn key={i} size="sm" />);
 
@@ -457,38 +443,35 @@ export function DashboardSkeleton() {
 
 /* ───────────── Reservas ───────────── */
 
-// Reserva como boleto (reservations.tsx, Ticket).
-function TicketSk({ i }: { i: number }) {
+// Tabla de Reservas, Pagos y Clientes (list-table.tsx): las mismas columnas, con sus filas en gris. `lead`: círculo de la
+// primera columna; `actions`: botones de la última.
+function TableSk({ columns, lead = false, actions = 0 }: { columns: Column[]; lead?: boolean; actions?: number }) {
+  const last = columns.length - 1;
   return (
-    <ListCard strip actions={icons(4)}>
-      <span className="flex items-start justify-between gap-2">
-        <span className="min-w-0 flex-1">
-          <Line w="8ch" className="text-[12px] font-semibold" />
-          <Line w={["62%", "50%", "70%"][i % 3]} className="mt-0.5 text-[15px] font-semibold" />
-          <Line w="40%" className="text-[12px]" />
-          <Line w="52%" className="mt-0.5 text-[11.5px]" />
-        </span>
-        <Pill w="84px" className="h-[23px]" />
-      </span>
-      <span className="flex items-center gap-2 rounded-[16px] bg-panel px-3.5 py-2.5 ring-1 ring-line ring-inset">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <Line w="8ch" className="text-[11px]" />
-          <Line w="6ch" className="text-[18px] leading-tight font-semibold" />
-        </span>
-        <span className="flex flex-none flex-col items-center px-1">
-          <span className="block h-px w-10 bg-line-strong" />
-          <Line w="7ch" className="mt-1 text-[11px]" />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col items-end">
-          <Line w="8ch" className="text-right text-[11px]" />
-          <Line w="6ch" className="text-right text-[18px] leading-tight font-semibold" />
-        </span>
-      </span>
-      <span className="flex flex-wrap items-center justify-between gap-2">
-        <Pill w="96px" />
-        <Line w="9ch" className="text-[17px] font-semibold" />
-      </span>
-    </ListCard>
+    <ListTable columns={columns}>
+      {Array.from({ length: 10 }, (_, i) => (
+        <tr key={i}>
+          {columns.map((c, k) => (
+            <td key={c.label} className={`${k === 0 ? CELL_FIRST : k === last ? CELL_LAST : CELL} ${c.right ? "text-right" : ""} ${c.show ?? ""}`}>
+              {k === 0 ? (
+                <span className="flex items-center gap-3">
+                  {lead && <Dot size="size-9" className="hidden sm:block" />}
+                  <span className="min-w-0">
+                    <Line w={["16ch", "13ch", "19ch"][i % 3]} className="text-[14px] font-semibold" />
+                    <Line w="10ch" className="text-[12px]" />
+                    <Line w="14ch" className="text-[12px] md:hidden" />
+                  </span>
+                </span>
+              ) : k === last && actions ? (
+                <span className="flex items-center justify-end gap-1">{icons(actions)}</span>
+              ) : (
+                <Line w={["9ch", "11ch", "8ch"][(i + k) % 3]} />
+              )}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </ListTable>
   );
 }
 
@@ -557,11 +540,7 @@ export function ReservationsSkeleton() {
         </div>
       </div>
       <Line w="30ch" className="text-[13px]" />
-      <ul className={CARD_GRID}>
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <TicketSk key={i} i={i} />
-        ))}
-      </ul>
+      <TableSk columns={RESERVATION_COLUMNS} actions={4} />
       <Pager />
     </>
   );
@@ -605,67 +584,15 @@ export function PaymentsSkeleton() {
           <PeriodSk />
           <div className="w-full sm:w-[210px]">{cabinCombo}</div>
         </div>
-        <Box title="Pagos recibidos" subtitle={null} action={<Line w="30ch" className="text-[12.5px]" />}>
-          <ol className="flex flex-col gap-4">
-            {[3, 2].map((n, d) => (
-              <li key={d} className="flex flex-col gap-1.5">
-                <div className="flex items-baseline justify-between gap-3 border-b border-line pb-1.5">
-                  <Line w="18ch" className="text-[12.5px] font-semibold" />
-                  <Line w="8ch" className="text-[12px]" />
-                </div>
-                <ul className="-mx-2 flex flex-col">
-                  {Array.from({ length: n }, (_, i) => (
-                    <ListRow key={i} lead={<span className={`h-8 w-1 flex-none rounded-full bg-ink/10 ${PULSE}`} />} w={["50%", "38%", "56%"][i]} />
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-          <Pager className="border-t border-line pt-3" />
-        </Box>
+        <Line w="30ch" className="text-[13px]" />
+        <TableSk columns={RECEIVED_COLUMNS} />
+        <Pager />
       </div>
     </>
   );
 }
 
 /* ───────────── Clientes ───────────── */
-
-function ClientCardSk({ i }: { i: number }) {
-  return (
-    <li className="flex min-w-0 flex-col rounded-[22px] bg-paper ring-1 ring-line ring-inset">
-      <div className="flex min-w-0 flex-col gap-3.5 p-5">
-        <span className="flex items-start gap-3">
-          <Dot size="size-11" />
-          <span className="min-w-0 flex-1">
-            <Line w={["60%", "48%", "66%"][i % 3]} className="text-[15px] font-semibold" />
-            <Line w="70%" className="text-[12px]" />
-            <span className="mt-1.5 flex flex-wrap gap-1.5">
-              <Pill w="72px" />
-            </span>
-          </span>
-        </span>
-        <dl className="grid grid-cols-3 gap-2 rounded-[14px] bg-panel px-3.5 py-2.5 ring-1 ring-line ring-inset">
-          {["Estadías", "Noches", "Valor"].map((k) => (
-            <div key={k} className="min-w-0">
-              <dt className="text-[11px] text-ink-muted">{k}</dt>
-              <dd>
-                <Line w="3ch" className="text-[15px] font-semibold" />
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <span className="flex flex-col gap-0.5 text-[12.5px]">
-          <Line w="14ch" />
-          <Line w="24ch" />
-        </span>
-      </div>
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-4 py-2">
-        <Line w="72px" className="text-[13px]" />
-        <span className="flex gap-1">{icons(3)}</span>
-      </div>
-    </li>
-  );
-}
 
 export function ClientsSkeleton() {
   return (
@@ -726,11 +653,7 @@ export function ClientsSkeleton() {
           <Combo w="16ch" />
         </div>
       </div>
-      <ul className={CARD_GRID}>
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <ClientCardSk key={i} i={i} />
-        ))}
-      </ul>
+      <TableSk columns={clientColumns(true)} lead actions={2} />
       <Pager />
     </>
   );
@@ -837,6 +760,9 @@ export function CalendarGridSkeleton() {
 }
 
 export function CalendarSkeleton() {
+  // La vista guardada en este navegador (automática: el mes).
+  const pref = usePref(PREF.calendarView, "auto");
+  const saved = CALENDAR_VIEWS.findIndex((v) => v.value === pref);
   return (
     <div className="flex flex-col gap-3">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -844,7 +770,7 @@ export function CalendarSkeleton() {
           <h1 className="text-[13px] font-medium text-ink-muted">{MODULES.calendario.label}</h1>
           <Line w="12ch" className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold" />
         </div>
-        <Btn variant="primary" icon={<PlusIcon size={15} />}>
+        <Btn variant="primary" icon={<PlusIcon size={15} />} className="sm:mr-1.5 sm:w-[200px]">
           Nueva reserva
         </Btn>
       </header>
@@ -852,25 +778,14 @@ export function CalendarSkeleton() {
         <div className="min-w-0 flex-1 sm:w-[184px] sm:flex-none">
           <Combo icon={<CalendarIcon size={14} className="text-ink-muted" />} w="11ch" />
         </div>
-        <Seg options={CALENDAR_VIEWS.map((v) => v.label)} active={CALENDAR_VIEWS.findIndex((v) => v.value === "mes")} counts={false} />
+        <Seg options={CALENDAR_VIEWS.map((v) => v.label)} active={saved < 0 ? CALENDAR_VIEWS.findIndex((v) => v.value === "mes") : saved} counts={false} />
         <div className="min-w-0 flex-1 sm:ml-auto sm:w-[200px] sm:flex-none">{cabinCombo}</div>
       </div>
-      <ul className="grid min-w-0 grid-cols-2 overflow-hidden rounded-[22px] bg-panel ring-1 ring-line ring-inset sm:grid-cols-3 xl:grid-cols-6">
-        {[
-          { label: "Ocupación", icon: null },
-          { label: "Llegadas", icon: <LoginIcon size={14} /> },
-          { label: "Salidas", icon: <LogoutIcon size={14} /> },
-          { label: "Sin abono", icon: <WalletIcon size={14} /> },
-          { label: "Noches libres", icon: <MoonIcon size={14} /> },
-          { label: "Bloqueadas", icon: <BanIcon size={14} /> },
-        ].map((s) => (
-          <li key={s.label} className="flex min-w-0 flex-col justify-center gap-1.5 border-line px-4 py-3 not-last:border-r">
-            <span className="flex items-center gap-1.5 text-[12px] font-medium text-ink-muted">
-              {s.icon}
-              {s.label}
-            </span>
-            <Line w="3ch" className="text-[20px] leading-none font-semibold" />
-            {s.icon === null && <Block className="h-1.5 rounded-full" />}
+      <ul className="flex min-h-9 flex-wrap items-center gap-x-5 gap-y-1 px-1.5">
+        {["ocupación", "noches libres", "llegadas", "salidas"].map((label) => (
+          <li key={label} className="flex items-baseline gap-1.5 text-[13px] whitespace-nowrap text-ink-muted">
+            <Line w="3ch" className="text-[15px] font-semibold" />
+            {label}
           </li>
         ))}
       </ul>

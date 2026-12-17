@@ -5,7 +5,18 @@ import { addDays, fmtDate, parseISO, plural, statusOf } from "@/lib/format";
 import { CHANNEL_NAME, isChannelBlock } from "@/lib/booking";
 import { useAdmin } from "@/components/admin/context";
 import { useTip } from "@/components/ui/floating";
-import { CalendarLegend, DayName, type Unit, barColor, blocks, lastOfMonth, mondayOf, occupies, useCalBlocks } from "@/components/admin/calendar/shared";
+import {
+  BOOKING_BG,
+  CalendarLegend,
+  DayName,
+  type Unit,
+  barColor,
+  blocks,
+  lastOfMonth,
+  mondayOf,
+  occupies,
+  useCalBlocks,
+} from "@/components/admin/calendar/shared";
 
 // Cada día muestra una franja por unidad (reserva, bloqueo o libre) y cuántas quedan libres. Tocar un día abre su agenda.
 export function MonthGrid({ month, rows, today, onPick }: { month: string; rows: Unit[]; today: string; onPick: (d: string) => void }) {
@@ -96,7 +107,9 @@ export function MonthGrid({ month, rows, today, onPick }: { month: string; rows:
                             ? { background: `repeating-linear-gradient(90deg, ${barColor(s.r.status)} 0 4px, transparent 4px 6px)` }
                             : { background: barColor(s.r.status) }
                           : s.kind === "block"
-                            ? { background: "repeating-linear-gradient(135deg, var(--color-status-block) 0 3px, transparent 3px 5px)" }
+                            ? isChannelBlock(s.b)
+                              ? { background: BOOKING_BG }
+                              : { background: "repeating-linear-gradient(135deg, var(--color-status-block) 0 3px, transparent 3px 5px)" }
                             : { background: "color-mix(in srgb, var(--color-ink) 7%, transparent)" }
                       }
                     />

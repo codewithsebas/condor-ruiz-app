@@ -17,6 +17,9 @@ const ABIERTAS = [
   // Pagos en línea: el enlace de pago y el correo llevan aquí aunque el sitio no esté publicado; Wompi envía sus eventos.
   "/pagar",
   "/api/payments",
+  // Invitación a reseñar: el enlace del correo funciona aunque el sitio no esté publicado (el listado público no).
+  "/resena",
+  "/api/reviews/invitation",
   "/icon",
   "/apple-icon",
   "/icons",

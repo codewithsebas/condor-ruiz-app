@@ -2,26 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  BanIcon,
-  CalendarIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  HomeIcon,
-  LoginIcon,
-  LogoutIcon,
-  MoonIcon,
-  PlusIcon,
-  WalletIcon,
-} from "@/components/ui/icons";
-import { BLOCKING_STATUSES } from "@/lib/booking";
+import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, HomeIcon, PlusIcon } from "@/components/ui/icons";
+import { BLOCKING_STATUSES, channelStayIdOf, isBookingStay, isChannelBlock } from "@/lib/booking";
 import { MONTHS, MS, addDays, fmtDate, fmtFullDate, isISO, monthStart, parseISO, plural } from "@/lib/format";
 import { Combobox } from "@/components/ui/combobox";
 import { useAdmin, useParam } from "@/components/admin/context";
 import { BookingStayDialog } from "@/components/admin/booking-stay";
 import { NewReservationDialog, type NewReservationDraft } from "@/components/admin/new-reservation";
 import { ReservationModal } from "@/components/admin/reservation-detail";
-import { PREF, usePref } from "@/components/admin/prefs";
+import { PREF, usePref, writePref } from "@/components/admin/prefs";
 import { paths } from "@/components/admin/routes";
 import { Button, EmptyState, IconButton, ModalPresence, Segmented, buttonClass, enter } from "@/components/admin/ui";
 import { CalendarGridSkeleton } from "@/components/admin/skeletons";
@@ -62,35 +51,39 @@ export function CalendarView() {
   const valid = (v: string): v is CalView => CALENDAR_VIEWS.some((x) => x.value === v);
   // La agenda de un día no se elige en el desplegable: se abre desde un día (cuadrícula del mes, día libre, dashboard).
   const view: CalView = viewParam === "dia" || valid(viewParam) ? viewParam : valid(pref) ? pref : autoView(width);
+  // Elegir una vista la deja guardada en este navegador: el calendario vuelve a abrir en ella. En la URL solo quedan la
+  // agenda de un día y los enlaces que ya traían una vista.
+  const chooseView = (v: CalView) => {
+    if (v === "dia") return;
+    writePref(PREF.calendarView, v);
+    setViewParam("");
+  };
   const anchor = isISO(dateParam) ? dateParam : today;
   const setAnchor = (d: string) => setDateParam(d === today ? "" : d);
   const narrow = width < 560;
   const monthGrid = view === "mes" && width < MONTH_TIMELINE_MIN;
   const splitMonth = view === "mes" && !monthGrid && !!width;
 
-  const from = view === "mes" ? monthStart(anchor) : view === "semana" || view === "2semanas" ? mondayOf(anchor) : view === "finde" ? fridayOf(anchor) : anchor;
-  const to = view === "mes" ? lastOfMonth(from) : addDays(from, { dia: 0, finde: 2, semana: 6, "2semanas": 13 }[view]);
+  const from = view === "mes" ? monthStart(anchor) : view === "semana" ? mondayOf(anchor) : view === "finde" ? fridayOf(anchor) : anchor;
+  const to = view === "mes" ? lastOfMonth(from) : addDays(from, { dia: 0, finde: 2, semana: 6 }[view]);
   const days = useMemo(() => {
     const out: string[] = [];
     for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
     return out;
   }, [from, to]);
-  // Quincena visible en el mes partido: la de la fecha elegida (al cambiar de fecha o de mes, vuelve a ella).
+  // Quincena visible en el mes partido: la última que se abrió en esta fecha (guardada en este navegador) o, si no, la de la
+  // fecha. Al cambiar de fecha o de mes, o al día siguiente, vuelve a la que toca, para que hoy siempre quede a la vista.
   const halfOf = (d: string) => (view === "mes" && days[15] && d >= days[15] ? 1 : 0);
-  const [half, setHalf] = useState(() => halfOf(anchor));
-  const [halfFor, setHalfFor] = useState(anchor);
-  if (halfFor !== anchor) {
-    setHalfFor(anchor);
-    setHalf(halfOf(anchor));
-  }
+  const savedHalf = usePref(PREF.calendarHalf, "");
+  const half = savedHalf === `${anchor}:0` ? 0 : savedHalf === `${anchor}:1` ? 1 : halfOf(anchor);
+  const setHalf = (k: number) => writePref(PREF.calendarHalf, `${anchor}:${k}`);
 
-  const stepDays = { dia: 1, finde: 7, semana: 7, "2semanas": 14, mes: 0 }[view];
+  const stepDays = { dia: 1, finde: 7, semana: 7, mes: 0 }[view];
   const step = (dir: number) => setAnchor(view === "mes" ? monthStart(addDays(monthStart(anchor), dir > 0 ? 32 : -1)) : addDays(anchor, dir * stepDays));
   const [prevLabel, nextLabel] = {
     dia: ["Día anterior", "Día siguiente"],
     finde: ["Fin de semana anterior", "Fin de semana siguiente"],
     semana: ["Semana anterior", "Semana siguiente"],
-    "2semanas": ["2 semanas anteriores", "2 semanas siguientes"],
     mes: ["Mes anterior", "Mes siguiente"],
   }[view];
   const range = (a: string, b: string) => {
@@ -109,8 +102,15 @@ export function CalendarView() {
 
   // Resumen del periodo visible.
   const inView = data.reservations.filter((r) => rows.some((u) => occupies(r, u)) && r.checkIn <= to && r.checkOut > from);
-  const arrivals = inView.filter((r) => r.checkIn >= from && r.checkIn <= to).length;
-  const departures = inView.filter((r) => r.checkOut >= from && r.checkOut <= to).length;
+  // Las noches de Booking sin los datos del huésped también son estadías: cuentan como ocupadas, con su llegada y su salida.
+  // Los cierres largos del extranet siguen como bloqueo (isBookingStay).
+  const stays = [
+    ...data.reservations.filter((r) => rows.some((u) => occupies(r, u))),
+    ...(data.channelStays ?? []).filter((s) => isBookingStay(s) && rows.some((u) => s.cabinTypeId === u.cabin.id && s.unit === u.unit)),
+  ];
+  const arrivals = stays.filter((s) => s.checkIn >= from && s.checkIn <= to).length;
+  const departures = stays.filter((s) => s.checkOut >= from && s.checkOut <= to).length;
+  const bookingIds = new Set((data.channelStays ?? []).filter(isBookingStay).map((s) => s.id));
   const unpaid = inView.filter((r) => r.status === "pending_deposit").length;
   let busyNights = 0;
   let blockedNights = 0;
@@ -119,10 +119,12 @@ export function CalendarView() {
       const b = calBlocks.find((x) => blocks(x, u) && x.from <= d && d <= x.to);
       if (data.reservations.some((r) => occupies(r, u) && BLOCKING_STATUSES.concat(["completed"]).includes(r.status) && r.checkIn <= d && d < r.checkOut))
         busyNights++;
+      else if (b && isChannelBlock(b) && bookingIds.has(channelStayIdOf(b))) busyNights++;
       else if (b) blockedNights++;
     }
   const capacity = rows.length * days.length - blockedNights;
   const occupancy = capacity ? Math.round((busyNights / capacity) * 100) : 0;
+  const freeNights = Math.max(0, capacity - busyNights);
 
   const cabinOptions = [
     { value: "", label: "Todas las cabañas" },
@@ -160,17 +162,20 @@ export function CalendarView() {
       {/* Encabezado como en el resto del panel: qué es la página arriba y el periodo como título; «Nueva reserva» a la derecha. */}
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 id="ad-title" tabIndex={-1} className="text-[13px] font-medium text-ink-muted focus:outline-none">
-            Calendario · ocupación y reservas por cabaña
-          </h1>
           <p
             aria-live="polite"
-            className="mt-1 truncate text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink first-letter:uppercase"
+            className="truncate text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink first-letter:uppercase"
           >
             {title}
           </p>
         </div>
-        <Button variant="primary" icon={<PlusIcon size={15} />} onClick={() => setDraft({ cabinTypeId: filter || undefined })}>
+        {/* Mismo ancho y mismo borde derecho que el filtro de cabañas y la quincena, que van debajo. */}
+        <Button
+          variant="primary"
+          icon={<PlusIcon size={15} />}
+          onClick={() => setDraft({ cabinTypeId: filter || undefined })}
+          className="sm:mr-1.5 sm:w-[200px]"
+        >
           Nueva reserva
         </Button>
       </header>
@@ -200,7 +205,7 @@ export function CalendarView() {
         <Segmented
           label="Vista del calendario"
           value={view}
-          onChange={(v) => setViewParam(v)}
+          onChange={chooseView}
           options={(view === "dia" ? [{ value: "dia" as CalView, label: "Día" }, ...CALENDAR_VIEWS] : CALENDAR_VIEWS).map((v) => ({
             value: v.value,
             label: v.label,
@@ -226,25 +231,18 @@ export function CalendarView() {
         </div>
       ) : (
         <>
-          {/* Resumen del periodo visible en una franja con divisores; la quincena, al final, en el mes partido. */}
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
-            <ul
-              {...enter(1)}
-              aria-label="Resumen del periodo"
-              className="grid min-w-0 flex-1 grid-cols-2 overflow-hidden rounded-[22px] bg-panel ring-1 ring-line ring-inset sm:grid-cols-3 xl:grid-cols-6"
-            >
-              <Stat label="Ocupación" value={`${occupancy} %`} meter={occupancy} />
-              <Stat label={view === "dia" ? "Llegan" : "Llegadas"} value={arrivals} icon={<LoginIcon size={14} />} />
-              <Stat label={view === "dia" ? "Salen" : "Salidas"} value={departures} icon={<LogoutIcon size={14} />} />
-              <Stat label="Sin abono" value={unpaid} icon={<WalletIcon size={14} />} tone={unpaid ? "warning" : undefined} />
-              <Stat label="Noches libres" value={Math.max(0, capacity - busyNights)} icon={<MoonIcon size={14} />} />
-              <Stat label="Bloqueadas" value={blockedNights} icon={<BanIcon size={14} />} />
+          {/* Resumen del periodo visible en una línea, sin caja: lo que está en cero y no pide nada (sin abono, bloqueadas) no
+              se muestra. La quincena, a la derecha, en el mes partido. */}
+          <div {...enter(1)} className="flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-1.5">
+            <ul aria-label="Resumen del periodo" className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
+              <Stat value={`${occupancy} %`} label="ocupación" />
+              <Stat value={freeNights} label={freeNights === 1 ? "noche libre" : "noches libres"} />
+              <Stat value={arrivals} label={arrivals === 1 ? "llegada" : "llegadas"} />
+              <Stat value={departures} label={departures === 1 ? "salida" : "salidas"} />
+              {blockedNights > 0 && <Stat value={blockedNights} label={blockedNights === 1 ? "bloqueada" : "bloqueadas"} />}
+              {unpaid > 0 && <Stat value={unpaid} label="sin abono" warning />}
             </ul>
-            {splitMonth && (
-              <div className="flex flex-none items-center justify-end">
-                <HalfSwitch days={days} active={half} onChange={setHalf} />
-              </div>
-            )}
+            {splitMonth && <HalfSwitch days={days} active={half} onChange={setHalf} />}
           </div>
           <div key={`${view}-${from}-${filter}-${monthGrid}`} className="motion-safe:animate-fade-in">
             {!width ? (
@@ -287,24 +285,14 @@ export function CalendarView() {
   );
 }
 
-// Una cifra de la franja de resumen: rótulo con icono, valor y, en la ocupación, su barra.
-function Stat({ label, value, icon, meter, tone }: { label: string; value: ReactNode; icon?: ReactNode; meter?: number; tone?: "warning" }) {
+// Una cifra del resumen: el valor y su rótulo en la misma línea. `warning`: pide atención.
+function Stat({ label, value, warning = false }: { label: string; value: ReactNode; warning?: boolean }) {
   return (
-    <li className={`flex min-w-0 flex-col justify-center gap-1.5 border-line px-4 py-3 not-last:border-r ${tone === "warning" ? "bg-warning-soft" : ""}`}>
-      <span className={`flex items-center gap-1.5 text-[12px] font-medium ${tone === "warning" ? "text-warning" : "text-ink-muted"}`}>
-        {icon && <span aria-hidden="true">{icon}</span>}
-        {label}
-      </span>
-      <strong className={`text-[20px] leading-none font-semibold tracking-[-0.02em] ${tone === "warning" ? "text-warning" : "text-ink"}`}>{value}</strong>
-      {meter !== undefined && (
-        <span
-          aria-hidden="true"
-          className="h-1.5 overflow-hidden rounded-full"
-          style={{ background: "color-mix(in srgb, var(--color-chart-a) 18%, transparent)" }}
-        >
-          <span className="block h-full rounded-full" style={{ width: `${Math.min(100, meter)}%`, background: "var(--color-chart-a)" }} />
-        </span>
-      )}
+    <li
+      className={`flex items-baseline gap-1.5 text-[13px] whitespace-nowrap ${warning ? "rounded-full bg-warning-soft px-2.5 py-0.5 text-warning" : "text-ink-muted"}`}
+    >
+      <strong className={`text-[15px] font-semibold tabular-nums ${warning ? "" : "text-ink"}`}>{value}</strong>
+      {label}
     </li>
   );
 }
@@ -428,14 +416,15 @@ function MonthHalves({
 }
 
 // Control de quincena en la fila de resumen, fuera de la tabla: ‹ 1 – 15 nov ›. Mide 36 px como los botones y los
-// desplegables del encabezado: con el borde de 1 px, las flechas (32 px) caben sin relleno vertical.
+// desplegables del encabezado: con el borde de 1 px, las flechas (32 px) caben sin relleno vertical. De ancho, lo mismo que el filtro
+// de cabañas (200 px), que queda justo encima.
 function HalfSwitch({ days, active, onChange }: { days: string[]; active: number; onChange: (k: number) => void }) {
   const parts = halvesOf(days);
   return (
     <div
       role="group"
       aria-label="Quincena"
-      className="box-border flex h-9 flex-none items-center justify-between gap-0.5 rounded-full border border-line-strong bg-paper px-0.5 sm:w-[188px]"
+      className="box-border flex h-9 flex-none items-center justify-between gap-0.5 rounded-full border border-line-strong bg-paper px-0.5 sm:w-[200px]"
     >
       <IconButton label={`Primera quincena · ${halfLabel(parts[0])}`} size="sm" disabled={active === 0} onClick={() => onChange(0)}>
         <ChevronLeftIcon size={16} />

@@ -1,8 +1,8 @@
 "use client";
 
 // Módulo de Pagos (/admin/pagos), como tablero: la operación del dinero. Arriba lo recibido este mes y lo pendiente;
-// luego tres vistas: los pagos recibidos como un libro por días, lo que falta por cobrar en tarjetas ordenadas por
-// llegada, y los comprobantes por revisar. El análisis (tendencias, comparaciones, distribución) vive en Finanzas.
+// luego tres vistas: los pagos recibidos, lo que falta por cobrar ordenado por llegada y los comprobantes por
+// revisar, cada una en su tabla. El análisis (tendencias, comparaciones, distribución) vive en Finanzas.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRightIcon, ClockIcon, DownloadIcon, FileTextIcon, HomeIcon, TrendIcon, WalletIcon } from "@/components/ui/icons";
@@ -14,10 +14,23 @@ import { Combobox } from "@/components/ui/combobox";
 import { useTip } from "@/components/ui/floating";
 import { useAdmin, useParam } from "@/components/admin/context";
 import { PeriodFilter, usePeriod } from "@/components/admin/period";
-import { ProofCard } from "@/components/admin/proofs";
+import { ProofRow } from "@/components/admin/proofs";
 import { MODULES, paths } from "@/components/admin/routes";
-import { csv, norm } from "@/components/admin/shared";
-import { ListSearch } from "@/components/admin/list-table";
+import { csv, fmtHold, norm } from "@/components/admin/shared";
+import {
+  CELL,
+  CELL_FIRST,
+  CELL_LAST,
+  CELL_SUB,
+  DUE_COLUMNS,
+  LIST_ROW,
+  LIST_ROW_HOVER,
+  ListSearch,
+  ListTable,
+  PROOF_COLUMNS,
+  RECEIVED_COLUMNS,
+  rowClick,
+} from "@/components/admin/list-table";
 import { RowActions } from "@/components/admin/reservations";
 import { Paginator, usePaged } from "@/components/admin/paginator";
 import { Panel, money as short } from "@/components/admin/board";
@@ -53,7 +66,7 @@ export function PaymentsView() {
           <p className="text-[13px] font-medium text-ink-muted">{MODULES.pagos.description}</p>
           <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.pagos.label}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
           <Segmented
             label="Pagos"
             value={tab}
@@ -229,11 +242,11 @@ function ProofsTab() {
       />
       {list.length ? (
         <>
-          <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <ListTable columns={PROOF_COLUMNS}>
             {paged.rows.map((p) => (
-              <ProofCard key={p.id} p={p} r={byCode.get(p.reservationCode)} showReservation />
+              <ProofRow key={p.id} p={p} r={byCode.get(p.reservationCode)} />
             ))}
-          </ul>
+          </ListTable>
           <Paginator p={paged} noun="comprobantes" className="rounded-[18px] bg-paper px-4 py-3 ring-1 ring-line" />
         </>
       ) : (
@@ -308,7 +321,7 @@ function ReceivedTab() {
         )}
       </div>
       {rows.length ? (
-        <Ledger rows={rows} total={total} reset={`${period.range.from}|${period.range.to}|${cabinId}|${nq}`} />
+        <ReceivedTable rows={rows} total={total} reset={`${period.range.from}|${period.range.to}|${cabinId}|${nq}`} />
       ) : (
         <Panel id="pg-rec-empty" title="Pagos recibidos">
           <EmptyState icon={<WalletIcon size={18} />} title="No hay pagos con esos filtros" text="Prueba con un periodo más largo u otra búsqueda." />
@@ -318,69 +331,76 @@ function ReceivedTab() {
   );
 }
 
-// Libro de pagos: agrupados por día (el día con su total), cada pago con su concepto, la reserva y el valor.
-function Ledger({ rows, total, reset }: { rows: Payment[]; total: number; reset: string }) {
-  const { cabinLabel } = useAdmin();
+// Pagos recibidos, uno por fila (los más recientes primero), con los totales de todo el periodo arriba.
+function ReceivedTable({ rows, total, reset }: { rows: Payment[]; total: number; reset: string }) {
+  const { cabinLabel, openReservation } = useAdmin();
   const paged = usePaged(rows, "pagos-recibidos", reset);
-  const days = [...new Set(paged.rows.map((p) => p.date))];
   const dep = rows.filter((p) => p.kind === "deposit").reduce((s, p) => s + p.amount, 0);
   return (
-    <Panel
-      id="pg-ledger"
-      title="Pagos recibidos"
-      subtitle={plural(rows.length, "pago en el periodo", "pagos en el periodo")}
-      action={
-        <ul className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-[12.5px] text-ink-muted">
-          <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 rounded-full" style={{ background: ABONO }} />
-            Abonos <span className="font-semibold text-ink">{short(dep)}</span>
+    <>
+      <ul aria-label="Totales del periodo" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-muted">
+        <li>
+          {`${plural(rows.length, "pago", "pagos")} · total `}
+          <strong className="font-semibold text-ink">{cop(total)}</strong>
+        </li>
+        {[
+          { label: "Abonos", value: dep, color: ABONO },
+          { label: "Saldos", value: total - dep, color: SALDO },
+        ].map((x) => (
+          <li key={x.label} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2 rounded-full" style={{ background: x.color }} />
+            {x.label} <span className="font-semibold text-ink">{short(x.value)}</span>
           </li>
-          <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 rounded-full" style={{ background: SALDO }} />
-            Saldos <span className="font-semibold text-ink">{short(total - dep)}</span>
-          </li>
-          <li>
-            Total <span className="font-semibold text-ink">{cop(total)}</span>
-          </li>
-        </ul>
-      }
-    >
-      <ol className="flex flex-col gap-4">
-        {days.map((day) => {
-          const items = paged.rows.filter((p) => p.date === day);
+        ))}
+      </ul>
+      <ListTable columns={RECEIVED_COLUMNS}>
+        {paged.rows.map((p, i) => {
+          const cabin = cabinLabel(p.r.cabinTypeId, p.r.unit);
+          const concept = (
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ background: p.kind === "deposit" ? ABONO : SALDO }} />
+              {p.kind === "deposit" ? "Abono" : "Saldo"}
+            </span>
+          );
           return (
-            <li key={day} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-3 border-b border-line pb-1.5">
-                <h3 className="text-[12.5px] font-semibold text-ink first-letter:uppercase">{fmtDate(day, true)}</h3>
-                <span className="text-[12px] text-ink-muted tabular-nums">{cop(items.reduce((s, p) => s + p.amount, 0))}</span>
-              </div>
-              <ul className="flex flex-col">
-                {items.map((p) => (
-                  <li key={`${p.r.code}-${p.kind}-${p.amount}`}>
-                    <Link href={paths.reserva(p.r.code)} className="-mx-2 flex items-center gap-3 rounded-[12px] px-2 py-2 transition-colors hover:bg-panel">
-                      <span aria-hidden="true" className="h-8 w-1 flex-none rounded-full" style={{ background: p.kind === "deposit" ? ABONO : SALDO }} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium text-ink">{p.r.guest.fullName}</span>
-                        <span className="block truncate text-[11.5px] text-ink-muted">{`${p.kind === "deposit" ? "Abono" : "Saldo"} · ${p.r.code} · ${cabinLabel(p.r.cabinTypeId, p.r.unit)}`}</span>
-                      </span>
-                      <span className="flex-none text-[14px] font-semibold text-ink tabular-nums">{cop(p.amount)}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </li>
+            <tr key={`${p.r.code}-${p.kind}-${p.date}-${i}`} onClick={rowClick(() => openReservation(p.r.code))} className={`${LIST_ROW} ${LIST_ROW_HOVER}`}>
+              <td className={CELL_FIRST}>
+                <GuestCell r={p.r} />
+                <span className={`${CELL_SUB} lg:hidden`}>{cabin}</span>
+                <span className={`${CELL_SUB} md:hidden`}>{fmtDate(p.date, true)}</span>
+              </td>
+              <td className={`${CELL} hidden max-w-[220px] truncate text-ink lg:table-cell`}>{cabin}</td>
+              <td className={`${CELL} hidden whitespace-nowrap text-ink md:table-cell`}>{fmtDate(p.date, true)}</td>
+              <td className={`${CELL} hidden whitespace-nowrap text-ink sm:table-cell`}>{concept}</td>
+              <td className={`${CELL_LAST} text-right whitespace-nowrap`}>
+                <span className="block text-[14px] font-semibold text-ink tabular-nums">{cop(p.amount)}</span>
+                <span className="text-[12px] text-ink-muted sm:hidden">{concept}</span>
+              </td>
+            </tr>
           );
         })}
-      </ol>
-      <Paginator p={paged} noun="pagos" className="border-t border-line pt-3" />
-    </Panel>
+      </ListTable>
+      <Paginator p={paged} noun="pagos" className="rounded-[18px] bg-paper px-4 py-3 ring-1 ring-line" />
+    </>
+  );
+}
+
+// Huésped (enlace a su reserva) y el código debajo: la primera columna de las tablas de pagos.
+function GuestCell({ r }: { r: Reservation }) {
+  return (
+    <>
+      <Link href={paths.reserva(r.code)} className="block truncate text-[14px] font-semibold text-ink hover:underline">
+        {r.guest.fullName}
+      </Link>
+      <span className={`${CELL_SUB} font-medium`}>{r.code}</span>
+    </>
   );
 }
 
 /* ───────────── Por cobrar ───────────── */
 
 function DueTab({ rows }: { rows: Reservation[] }) {
-  const { data, today, cabinLabel } = useAdmin();
+  const { data, today, cabinLabel, openReservation } = useAdmin();
   const [kindP, setKind] = useParam<Due>("tipo", "todo");
   const kind: Due = kindP === "abonos" || kindP === "saldos" ? kindP : "todo";
   const [q, setQ] = useParam("q", "");
@@ -399,7 +419,7 @@ function DueTab({ rows }: { rows: Reservation[] }) {
   const paged = usePaged(list, "por-cobrar", [kind, nq, cabinId].join("|"));
   const detail = (r: Reservation) =>
     r.status === "pending_deposit"
-      ? "Sin confirmar, no aparta las fechas"
+      ? `Sin confirmar, apartada hasta el ${fmtHold(r.depositDueAt)}`
       : balanceDue(r)
         ? "En estadía, saldo por cobrar"
         : "Saldo antes de llegar o en recepción";
@@ -442,46 +462,59 @@ function DueTab({ rows }: { rows: Reservation[] }) {
             {`${plural(list.length, "reserva", "reservas")} · total por cobrar `}
             <strong className="font-semibold text-ink">{cop(total)}</strong>
           </p>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <ListTable columns={DUE_COLUMNS}>
             {paged.rows.map((r) => {
               const w = when(r);
               const pend = pendingOf(r);
               const isDeposit = kind === "abonos" || (kind === "todo" && pend.deposit > 0);
               const both = kind === "todo" && pend.deposit > 0 && pend.balance > 0;
+              const cabin = cabinLabel(r.cabinTypeId, r.unit);
+              const soon = (
+                <Badge tone={w.urgent ? "warning" : "neutral"} icon={<ClockIcon size={11} />}>
+                  {w.label}
+                </Badge>
+              );
               return (
-                <li key={r.code} className={`flex min-w-0 flex-col rounded-[22px] bg-paper ring-1 ring-inset ${w.urgent ? "ring-warning/45" : "ring-line"}`}>
-                  <Link href={paths.reserva(r.code)} className="flex min-w-0 flex-col gap-3 rounded-t-[22px] p-5 transition-colors hover:bg-panel/60">
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-semibold text-ink">{r.guest.fullName}</span>
-                        <span className="block truncate text-[12px] text-ink-muted">{`${r.code} · ${cabinLabel(r.cabinTypeId, r.unit)}`}</span>
-                      </span>
-                      <StatusPill status={r.status} size="sm" />
+                <tr key={r.code} onClick={rowClick(() => openReservation(r.code))} className={`${LIST_ROW} ${LIST_ROW_HOVER}`}>
+                  <td className={CELL_FIRST}>
+                    <GuestCell r={r} />
+                    <span className={`${CELL_SUB} lg:hidden`}>{cabin}</span>
+                    <span className="mt-1 block md:hidden">{soon}</span>
+                  </td>
+                  <td className={`${CELL} hidden max-w-[220px] truncate text-ink lg:table-cell`}>{cabin}</td>
+                  <td className={`${CELL} hidden whitespace-nowrap md:table-cell`}>
+                    <span className="mb-1 block text-ink">{fmtDate(r.checkIn)}</span>
+                    {soon}
+                  </td>
+                  <td className={`${CELL} hidden whitespace-nowrap sm:table-cell`}>
+                    <StatusPill status={r.status} size="sm" />
+                    <span className="mt-1 hidden text-[12px] text-ink-muted xl:block">{detail(r)}</span>
+                  </td>
+                  <td className={`${CELL} text-right whitespace-nowrap`}>
+                    <span className="block text-[14px] font-semibold text-ink tabular-nums">{cop(amount(r))}</span>
+                    <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted">
+                      {(both ? [ABONO, SALDO] : [isDeposit ? ABONO : SALDO]).map((color) => (
+                        <span key={color} aria-hidden="true" className="size-2 rounded-full" style={{ background: color }} />
+                      ))}
+                      {both ? (
+                        <>
+                          <span className="sm:hidden">Abono y saldo</span>
+                          <span className="hidden sm:inline">{`abono ${short(pend.deposit)} · saldo ${short(pend.balance)}`}</span>
+                        </>
+                      ) : isDeposit ? (
+                        "Abono"
+                      ) : (
+                        "Saldo"
+                      )}
                     </span>
-                    <span className="flex items-end justify-between gap-3">
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-1.5 text-[12px] text-ink-muted">
-                          <span aria-hidden="true" className="size-2 rounded-full" style={{ background: isDeposit ? ABONO : SALDO }} />
-                          {both ? "Abono y saldo" : isDeposit ? "Abono" : "Saldo"}
-                        </span>
-                        <span className="mt-0.5 block text-[26px] leading-none font-semibold tracking-[-0.03em] text-ink">{cop(amount(r))}</span>
-                        {both && (
-                          <span className="mt-1 block text-[11.5px] text-ink-muted">{`abono ${short(pend.deposit)} · saldo ${short(pend.balance)}`}</span>
-                        )}
-                      </span>
-                      <Badge tone={w.urgent ? "warning" : "neutral"} icon={<ClockIcon size={11} />}>
-                        {w.label}
-                      </Badge>
-                    </span>
-                    <span className="text-[12px] text-ink-muted">{`${detail(r)} · llega ${fmtDate(r.checkIn)}`}</span>
-                  </Link>
-                  <div className="mt-auto border-t border-line px-3 py-2">
+                  </td>
+                  <td className={CELL_LAST}>
                     <RowActions r={r} only={["pay"]} />
-                  </div>
-                </li>
+                  </td>
+                </tr>
               );
             })}
-          </ul>
+          </ListTable>
           <Paginator p={paged} noun="reservas" className="rounded-[18px] bg-paper px-4 py-3 ring-1 ring-line" />
         </>
       ) : (

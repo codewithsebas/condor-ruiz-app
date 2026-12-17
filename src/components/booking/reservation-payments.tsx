@@ -4,7 +4,7 @@
 // Los pagos se hacen por transferencia y el equipo los registra. El plazo del abono viene del servidor (depositDueAt) y la
 // cuenta regresiva usa su hora (serverNow); cuando llega a cero se vuelve a consultar la API, que es la que decide.
 import { useEffect, useRef, useState } from "react";
-import { cop, fmtDateTime, wa } from "@/lib/format";
+import { cop, fmtDateTime, period, wa } from "@/lib/format";
 import { PAYMENT_STATUS, kindLabel, moneyOf, stageOf, type Stage } from "@/lib/payments";
 import type { GuestAccess, PublicPayment, PublicReservation } from "@/lib/types";
 import { CheckIcon, WhatsAppIcon } from "@/components/ui/icons";
@@ -60,16 +60,16 @@ function Amounts({ rows }: { rows: { k: string; v: number; note?: string; strong
 }
 
 const tone = {
-  wait: "bg-[color-mix(in_srgb,var(--color-highlight)_26%,var(--color-card))]",
-  ok: "bg-[color-mix(in_srgb,var(--color-accent)_30%,var(--color-card))]",
-  bad: "bg-[color-mix(in_srgb,var(--color-status-cancelled)_34%,var(--color-card))]",
+  wait: "bg-card ring-1 ring-highlight",
+  ok: "bg-[color-mix(in_srgb,var(--color-accent)_16%,var(--color-card))]",
+  bad: "bg-[color-mix(in_srgb,var(--color-status-cancelled)_20%,var(--color-card))]",
   plain: "bg-card",
 };
 
 function Panel({ t = "plain", eyebrow, title, children }: { t?: keyof typeof tone; eyebrow?: string; title: string; children: React.ReactNode }) {
   return (
     <section aria-labelledby="pay-title" className={`flex flex-col gap-3.5 rounded-lg p-[clamp(20px,3.5vw,32px)] text-on-light ${tone[t]}`}>
-      {eyebrow && <span className="text-[.74rem] font-extrabold tracking-[.08em] uppercase">{eyebrow}</span>}
+      {eyebrow && <span className="text-[.86rem] font-semibold text-on-light-muted">{eyebrow}</span>}
       <h2 id="pay-title" className="display text-[clamp(1.4rem,3vw,1.7rem)] leading-tight">
         {title}
       </h2>
@@ -91,6 +91,7 @@ export function PaymentStage({ r, onRefresh, access }: { r: PublicReservation; o
   const m = moneyOf(r);
   // Datos para la transferencia (Condiciones de pago, en el panel); mientras no se configuren, solo se ofrece WhatsApp.
   const transfer = c.datosPagoAbono && !c.datosPagoAbono.includes("{") ? c.datosPagoAbono : "";
+  const reviewing = !!r.proofs?.some((p) => p.status === "pending"); // con un comprobante por revisar, la reserva no vence
   const canTransfer = !!(transfer || c.llavePago || c.qrPago);
   // Elegir cuánto y cómo pagar, y enviar el comprobante (solo quien consultó la reserva con su código y correo).
   // El pago en línea con tarjeta (Wompi) está deshabilitado por ahora: sale como «Próximamente».
@@ -127,8 +128,9 @@ export function PaymentStage({ r, onRefresh, access }: { r: PublicReservation; o
       return (
         <Panel t="wait" eyebrow="Pago pendiente · reserva sin confirmar" title="Paga para confirmar tu reserva">
           <p className="font-semibold">
-            Tu reserva está registrada, pero las fechas se aseguran cuando recibamos tu pago. Si alguien paga esas fechas antes, te movemos a las próximas
-            libres con el mismo valor y te avisamos por correo.
+            {reviewing
+              ? "Recibimos tu comprobante y lo estamos revisando. Tu cabaña sigue apartada mientras tanto."
+              : `Tu cabaña está apartada hasta el ${period(fmtDateTime(r.depositDueAt))} Paga el abono antes de esa hora para confirmar tu reserva; si no, la cabaña queda libre para otros huéspedes.`}
           </p>
           <Amounts rows={[{ k: "Valor total de tu reserva", v: m.total }]} />
           {payFlow}

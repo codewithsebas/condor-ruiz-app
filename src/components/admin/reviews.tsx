@@ -112,11 +112,22 @@ const INVITE_COLUMNS: Column[] = [
   { label: "Acciones", right: true },
 ];
 
+// «Cabaña Estándar · Cabaña 1»: el tipo de cabaña reservado y, si la unidad tiene su propio nombre o número, la unidad.
+function useWhere() {
+  const { cabin, cabinLabel } = useAdmin();
+  return (id: string, unit?: number | null) => {
+    const type = cabin(id)?.nombre ?? id;
+    const own = unit ? cabinLabel(id, unit) : "";
+    return own && own !== type ? `${type} · ${own}` : type;
+  };
+}
+
 const stayText = (r: Pick<GuestReview, "checkIn" | "checkOut">) =>
   r.checkIn ? `${fmtDate(r.checkIn)} → ${fmtDate(r.checkOut)} · ${plural(nightsBetween(r.checkIn, r.checkOut), "noche", "noches")}` : "—";
 
 export function ReviewsView() {
-  const { data, toast, onAuthError, ask, cabinLabel, now } = useAdmin();
+  const { data, toast, onAuthError, ask, now } = useAdmin();
+  const where = useWhere();
   const [state, setState] = useState<AdminReviews | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -387,10 +398,10 @@ export function ReviewsView() {
                             {rv.guestName}
                           </button>
                           <span className={CELL_SUB}>{`${rv.reservationCode} · ${STAGE_LABEL[rv.stage].toLowerCase()}`}</span>
-                          <span className={`${CELL_SUB} lg:hidden`}>{cabinLabel(rv.cabinTypeId, rv.unit ?? undefined)}</span>
+                          <span className={`${CELL_SUB} lg:hidden`}>{where(rv.cabinTypeId, rv.unit)}</span>
                         </td>
                         <td className={`${CELL} hidden max-w-[200px] lg:table-cell`}>
-                          <span className="block truncate text-ink">{cabinLabel(rv.cabinTypeId, rv.unit ?? undefined)}</span>
+                          <span className="block truncate text-ink">{where(rv.cabinTypeId, rv.unit)}</span>
                         </td>
                         <td className={`${CELL} hidden whitespace-nowrap md:table-cell`}>
                           <span className="block text-ink">{rv.checkIn ? `${fmtDate(rv.checkIn)} → ${fmtDate(rv.checkOut)}` : "—"}</span>
@@ -546,11 +557,12 @@ function ReviewDetail({
   onModerate: (a: Action) => void;
   onDelete: () => void;
 }) {
-  const { data, cabinLabel } = useAdmin();
+  const { data } = useAdmin();
+  const where = useWhere();
   const res = data.reservations.find((r) => r.code === rv.reservationCode);
   const band = bandOf(rv.rating);
   const rows: [string, ReactNode][] = [
-    ["Alojamiento", cabinLabel(rv.cabinTypeId, rv.unit ?? undefined)],
+    ["Alojamiento", where(rv.cabinTypeId, rv.unit)],
     [
       "Reserva",
       <Link key="r" href={paths.reserva(rv.reservationCode)} className="font-semibold text-ink underline underline-offset-2">
@@ -648,7 +660,8 @@ const INVITE_STATE: Record<"open" | "used" | "expired", { label: string; tone: T
 };
 
 function Invitations({ invitations, reviews, onSaved }: { invitations: ReviewInvitation[]; reviews: GuestReview[]; onSaved: (d: AdminReviews) => void }) {
-  const { data, now, toast, onAuthError, cabinLabel, reload } = useAdmin();
+  const { data, now, toast, onAuthError, reload } = useAdmin();
+  const where = useWhere();
   const [busy, setBusy] = useState<string | null>(null);
   const paged = usePaged(invitations, "resenas-invitaciones");
   const answered = invitations.filter((i) => i.usedAt).length;
@@ -719,7 +732,7 @@ function Invitations({ invitations, reviews, onSaved }: { invitations: ReviewInv
                     </Link>
                     <span className={CELL_SUB}>{`${i.reservationCode} · ${timeAgo(i.createdAt, now)}`}</span>
                   </td>
-                  <td className={`${CELL} hidden lg:table-cell`}>{cabinLabel(i.cabinTypeId)}</td>
+                  <td className={`${CELL} hidden lg:table-cell`}>{where(i.cabinTypeId, data.reservations.find((r) => r.code === i.reservationCode)?.unit)}</td>
                   <td className={`${CELL} hidden whitespace-nowrap md:table-cell`}>{STAGE_LABEL[i.stage]}</td>
                   <td className={`${CELL} hidden sm:table-cell`}>
                     {mail ? <Badge tone={EMAIL_STATUS[mail.status].tone}>{EMAIL_STATUS[mail.status].label}</Badge> : <span className="text-ink-muted">—</span>}

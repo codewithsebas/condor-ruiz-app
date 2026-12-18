@@ -20,6 +20,7 @@ const caveat = localFont({ src: "./fonts/caveat-variable.woff2", variable: "--fo
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
+  metadataBase: new URL(config.siteUrl),
   title: { default: config.name, template: `%s | ${config.name}` },
   description: "Cabañas tipo chalet con vista al Nevado del Ruiz y a una cascada en Murillo, Tolima.",
   openGraph: { locale: "es_CO", siteName: config.name, type: "website" },

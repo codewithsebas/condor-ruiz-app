@@ -8,6 +8,7 @@ import { getSite } from "@/lib/server/site";
 import type { SiteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/" },
   title: { absolute: `${config.name} · Chalets frente al Nevado del Ruiz en Murillo, Tolima` },
   description:
     "Cabañas tipo chalet con vista al Nevado del Ruiz y a una cascada en Murillo, Tolima. Desayuno incluido, jacuzzi, fogata, sendero ecológico y pet friendly. Reserva en línea.",
@@ -27,10 +28,11 @@ export function generateViewport() {
 
 function jsonLd(cabins: Cabin[], site: SiteConfig) {
   const prices = cabins.length ? cabins.map((c) => c.couple) : [0];
-  return {
-    "@context": "https://schema.org",
+  const business = {
     "@type": "LodgingBusiness",
+    "@id": `${config.siteUrl}/#negocio`,
     name: config.name,
+    url: `${config.siteUrl}/`,
     description: config.tagline,
     telephone: "+57 " + site.phones[0],
     address: {
@@ -47,6 +49,17 @@ function jsonLd(cabins: Cabin[], site: SiteConfig) {
     petsAllowed: "Sí, razas pequeñas",
     currenciesAccepted: "COP",
   };
+  // WebSite: el nombre del sitio que Google muestra sobre cada resultado.
+  const website = {
+    "@type": "WebSite",
+    "@id": `${config.siteUrl}/#sitio`,
+    name: config.name,
+    alternateName: "El Cóndor del Ruiz",
+    url: `${config.siteUrl}/`,
+    inLanguage: "es-CO",
+    publisher: { "@id": business["@id"] },
+  };
+  return { "@context": "https://schema.org", "@graph": [website, business] };
 }
 
 export default async function HomePage() {

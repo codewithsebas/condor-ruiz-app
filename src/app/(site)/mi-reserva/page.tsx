@@ -4,6 +4,7 @@ import { LookupForm } from "@/components/booking/lookup-form";
 import { config } from "@/lib/config";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/mi-reserva" },
   title: "Mi reserva",
   description: `Consulta el estado de tu reserva en ${config.name} con tu código y tu correo.`,
   openGraph: { title: `Consulta tu reserva · ${config.name}`, description: "Estado, fechas, montos y fecha límite del abono de tu reserva." },

@@ -24,6 +24,8 @@ export type Policy = { q: string; a: string };
 
 export const config = {
   name: "Cabañas El Cóndor del Ruiz",
+  // Dirección oficial para buscadores (canonical, sitemap y datos estructurados): el sitio también responde con www.
+  siteUrl: "https://elcondordelruiz.com",
   tagline: "Descanso a los pies del Nevado del Ruiz",
   whatsapp: "573144001279",
   phones: ["314 400 1279", "311 530 1206", "310 794 4849"],

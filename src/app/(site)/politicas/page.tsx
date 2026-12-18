@@ -4,6 +4,7 @@ import { wa } from "@/lib/format";
 import { getSite } from "@/lib/server/site";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/politicas" },
   title: "Políticas de reserva",
   description: `Términos de reserva de ${config.name}: abono, horarios de check-in y check-out, cambios de fecha, mascotas y responsabilidades.`,
   openGraph: { title: `Políticas de reserva · ${config.name}`, description: "Abono del 30 %, horarios, cambios de fecha y mascotas." },

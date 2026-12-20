@@ -26,10 +26,12 @@ import {
   nightlyRate,
   personSteps,
   rateFrom,
+  seasonsClash,
   tierPrice,
 } from "@/lib/booking";
 import { api } from "@/lib/client/api";
-import { WD_FULL, WD_MIN, addDays, cop, fmtDate, nightsBetween, parseISO, plural } from "@/lib/format";
+import { MONTHS, WD_FULL, WD_MIN, addDays, cop, fmtDate, nightsBetween, parseISO, plural } from "@/lib/format";
+import { monthAfter, monthsRange, weeksRange, yearRange, type PeriodKind } from "@/lib/periods";
 import type { PersonRates, RateSeason, SeasonDayRate, SeasonInput } from "@/lib/types";
 import { Combobox } from "@/components/ui/combobox";
 import { useAdmin, useParam, useSetParams } from "@/components/admin/context";
@@ -584,8 +586,10 @@ function SeasonEditor({ initial, onClose }: { initial: SeasonInput; onClose: () 
   };
 
   // Cruces con otras temporadas activas de las mismas cabañas.
-  const clash =
-    s.activa && s.from && s.to
+  const clash = s.activa && s.from && s.to ? data.seasons.filter((x) => x.id !== s.id && x.activa && cabins.includes(x.cabinTypeId) && seasonsClash(x, s)) : [];
+  // Temporadas que quedan dentro de esta o que la contienen: se permiten y manda la más corta en sus noches.
+  const nested =
+    s.activa && s.from && s.to && !clash.length
       ? data.seasons.filter((x) => x.id !== s.id && x.activa && cabins.includes(x.cabinTypeId) && x.from <= s.to && s.from <= x.to)
       : [];
   const errs = {
@@ -697,24 +701,18 @@ function SeasonEditor({ initial, onClose }: { initial: SeasonInput; onClose: () 
             {tried && errs.cabins && <FieldError>{errs.cabins}</FieldError>}
           </fieldset>
         )}
-        <Field
-          label="Noches que cubre (la última incluida)"
+        <PeriodPicker
+          from={s.from}
+          to={s.to}
+          min={s.id ? undefined : today}
           error={tried ? errs.dates : undefined}
-          hint={nights ? `${plural(nights, "noche", "noches")}: se cobra la temporada a quien duerma en cualquiera de ellas.` : undefined}
-        >
-          {(p) => (
-            <DateRangePicker
-              id={p.id}
-              describedBy={p["aria-describedby"]}
-              invalid={!!p["aria-invalid"]}
-              mode="days"
-              from={s.from || null}
-              to={s.to || null}
-              min={s.id ? undefined : today}
-              onChange={(from, to) => set({ from: from ?? "", to: to ?? "" })}
-            />
-          )}
-        </Field>
+          onChange={(r, suggested) => set({ ...r, ...(suggested && !s.nombre.trim() && { nombre: suggested }) })}
+        />
+        {nights > 0 && (
+          <p className="-mt-2 text-[12.5px] text-ink-muted">
+            {`${fmtDate(s.from)} → ${fmtDate(s.to)} · ${plural(nights, "noche", "noches")}: se cobra este precio a quien duerma en cualquiera de ellas.`}
+          </p>
+        )}
         {!hasTiers && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field
@@ -770,8 +768,14 @@ function SeasonEditor({ initial, onClose }: { initial: SeasonInput; onClose: () 
         />
         {clash.length > 0 && (
           <Callout tone="error" role="alert">
-            Se cruza con {clash.map((x) => `«${x.nombre}» (${fmtDate(x.from)} → ${fmtDate(x.to)})`).join(", ")} de la misma cabaña. Ajusta las fechas o pausa
-            una de las dos.
+            Se cruza a medias con {clash.map((x) => `«${x.nombre}» (${fmtDate(x.from)} → ${fmtDate(x.to)})`).join(", ")} de la misma cabaña. Puede ir completa
+            dentro de ella o fuera de sus fechas; si no, ajusta las fechas o pausa una de las dos.
+          </Callout>
+        )}
+        {nested.length > 0 && (
+          <Callout>
+            {nested.map((x) => `«${x.nombre}» (${fmtDate(x.from)} → ${fmtDate(x.to)})`).join(", ")} {nested.length === 1 ? "se cruza" : "se cruzan"} con estas
+            fechas. En las noches que comparten se cobra la temporada más corta.
           </Callout>
         )}
         {s.from && s.to && !clash.length && ref && !hasTiers && !personSteps(ref.preciosPersonas).length && s.precioPareja > 0 && (
@@ -789,6 +793,182 @@ function SeasonEditor({ initial, onClose }: { initial: SeasonInput; onClose: () 
         </Button>
       </div>
     </Modal>
+  );
+}
+
+/* ───────────── Periodo de la temporada ───────────── */
+
+const PERIODS: { value: PeriodKind; label: string }[] = [
+  { value: "days", label: "Días" },
+  { value: "weeks", label: "Semanas" },
+  { value: "months", label: "Meses" },
+  { value: "year", label: "Año" },
+];
+const monthLabel = (iso: string) => {
+  const [y, m] = iso.split("-").map(Number);
+  return `${MONTHS[m - 1][0].toUpperCase()}${MONTHS[m - 1].slice(1)} ${y}`;
+};
+
+// Las noches de la temporada por días (calendario), por semanas (desde una noche), por meses completos o por un año
+// entero. Todas terminan en una primera y una última noche: el resto del editor no cambia. `suggested`: un nombre para
+// la temporada cuando se elige un año o unos meses («Año 2027», «Enero a marzo 2027»).
+function PeriodPicker({
+  from,
+  to,
+  min,
+  error,
+  onChange,
+}: {
+  from: string;
+  to: string;
+  min?: string;
+  error?: string;
+  onChange: (r: { from: string; to: string }, suggested?: string) => void;
+}) {
+  const { today } = useAdmin();
+  const [kind, setKind] = useState<PeriodKind>("days");
+  const [weekFrom, setWeekFrom] = useState(from || min || today);
+  const [weeks, setWeeks] = useState(from && to ? Math.max(1, Math.round((nightsBetween(from, to) + 1) / 7)) : 1);
+  const [month, setMonth] = useState(monthAfter(from || min || today, 0));
+  const [months, setMonths] = useState(1);
+  const thisYear = Number((min || today).slice(0, 4));
+  const [year, setYear] = useState(from ? Math.max(Number(from.slice(0, 4)), thisYear) : thisYear + 1);
+
+  const firstMonth = monthAfter(min || today, 0);
+  const monthOptions = Array.from({ length: 24 }, (_, i) => monthAfter(firstMonth, i)).map((m) => ({ value: m, label: monthLabel(m) }));
+  const monthsName = (m: string, n: number) => {
+    const last = monthAfter(m, n - 1);
+    const name = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1];
+    const y = last.slice(0, 4);
+    return n === 1 ? monthLabel(m) : `${monthLabel(m).replace(/ \d+$/, m.slice(0, 4) === y ? "" : ` ${m.slice(0, 4)}`)} a ${name(last)} ${y}`;
+  };
+
+  const apply = (k: PeriodKind, v: { weekFrom?: string; weeks?: number; month?: string; months?: number; year?: number } = {}) => {
+    const wf = v.weekFrom ?? weekFrom;
+    const wn = v.weeks ?? weeks;
+    const mo = v.month ?? month;
+    const mn = v.months ?? months;
+    const yr = v.year ?? year;
+    if (k === "weeks") onChange(weeksRange(wf, wn));
+    if (k === "months") onChange(monthsRange(mo, mn), monthsName(mo, mn));
+    if (k === "year") onChange(yearRange(yr, min), `Año ${yr}`);
+  };
+
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-3">
+      <legend className="mb-1.5 text-[13px] font-semibold text-ink">Noches que cubre</legend>
+      <Segmented
+        label="Elegir por"
+        size="sm"
+        value={kind}
+        onChange={(k) => {
+          setKind(k);
+          apply(k);
+        }}
+        options={PERIODS}
+        className="self-start"
+      />
+      {kind === "days" && (
+        <Field label="Primera y última noche" error={error}>
+          {(p) => (
+            <DateRangePicker
+              id={p.id}
+              describedBy={p["aria-describedby"]}
+              invalid={!!p["aria-invalid"]}
+              mode="days"
+              from={from || null}
+              to={to || null}
+              min={min}
+              onChange={(f, t) => onChange({ from: f ?? "", to: t ?? "" })}
+            />
+          )}
+        </Field>
+      )}
+      {kind === "weeks" && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Desde la noche del" error={error}>
+            {(p) => (
+              <DatePicker
+                id={p.id}
+                describedBy={p["aria-describedby"]}
+                invalid={!!p["aria-invalid"]}
+                value={weekFrom}
+                min={min}
+                clearable={false}
+                onChange={(v) => {
+                  if (!v) return;
+                  setWeekFrom(v);
+                  apply("weeks", { weekFrom: v });
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Semanas">
+            {(p) => (
+              <Stepper
+                id={p.id}
+                value={weeks}
+                min={1}
+                max={52}
+                unit={weeks === 1 ? "semana" : "semanas"}
+                onChange={(n) => {
+                  setWeeks(n);
+                  apply("weeks", { weeks: n });
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+      {kind === "months" && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Desde" error={error}>
+            {(p) => (
+              <Combobox
+                id={p.id}
+                value={month}
+                options={monthOptions}
+                onChange={(v) => {
+                  setMonth(v);
+                  apply("months", { month: v });
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Meses">
+            {(p) => (
+              <Stepper
+                id={p.id}
+                value={months}
+                min={1}
+                max={12}
+                unit={months === 1 ? "mes" : "meses"}
+                onChange={(n) => {
+                  setMonths(n);
+                  apply("months", { months: n });
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+      {kind === "year" && (
+        <div className="flex flex-col gap-1.5">
+          <Segmented
+            label="Año completo"
+            value={String(year)}
+            onChange={(v) => {
+              setYear(Number(v));
+              apply("year", { year: Number(v) });
+            }}
+            options={[thisYear, thisYear + 1, thisYear + 2].map((y) => ({ value: String(y), label: String(y) }))}
+            className="self-start"
+          />
+          {year === thisYear && min && <p className="text-[12.5px] text-ink-muted">El año ya empezó: va desde hoy hasta el 31 de diciembre.</p>}
+          {error && <FieldError>{error}</FieldError>}
+        </div>
+      )}
+    </fieldset>
   );
 }
 

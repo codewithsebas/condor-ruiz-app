@@ -5,6 +5,7 @@ import { ArrowUpIcon, CalendarIcon, PhoneIcon, PinIcon, WhatsAppIcon } from "@/c
 import { Marca } from "@/components/brand/marca";
 import { SoaringCondor } from "@/components/landing/soaring-condor";
 import { FooterCabins } from "@/components/site/footer-cabins";
+import { CookieSettingsLink } from "@/components/site/cookie-consent";
 
 // Pie de página: una noche en el páramo, el cierre de la portada de día. Cielo con estrellas que titilan y un cóndor
 // enorme planeando al fondo; invitación a reservar; datos de contacto; y el nombre gigante que se hunde detrás de las
@@ -213,6 +214,9 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
                 <span className={link}>{label}</span>
               </Link>
             ))}
+            <CookieSettingsLink className={`${row} font-semibold`}>
+              <span className={link}>Preferencias de cookies</span>
+            </CookieSettingsLink>
           </nav>
         </div>
       </div>
@@ -255,7 +259,15 @@ export function SiteFooterView({ c, texts }: { c: SiteConfig; texts: SiteTexts; 
             </p>
             <p>
               © {new Date().getFullYear()} {c.name}
-              {c.rnt && ` · RNT ${c.rnt}`} · Desarrollado en Murillo por <strong className="font-bold text-[#fbf6ec]">Joab Giraldo</strong>
+              {c.rnt && ` · RNT ${c.rnt}`} · Desarrollado en Murillo por{" "}
+              <a
+                href="https://www.instagram.com/codewithsebas/"
+                target="_blank"
+                rel="noopener"
+                className="font-bold text-[#fbf6ec] underline decoration-[#fbf6ec]/40 underline-offset-3 transition-colors hover:text-[#ffd27f] hover:decoration-[#ffd27f]"
+              >
+                Joab Giraldo
+              </a>
             </p>
           </div>
           <a href="#" className="group flex min-h-11 items-center gap-2 font-bold text-[#fbf6ec] transition-colors hover:text-[#ffd27f] sm:mr-20">

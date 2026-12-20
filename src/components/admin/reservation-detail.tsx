@@ -53,7 +53,7 @@ import { AddonsCard } from "@/components/admin/addons";
 import { AdjustReservationDialog } from "@/components/admin/adjust-reservation";
 import { ACTION_ICON, ActionMenu, inMenu, type Action, type ActionKind } from "@/components/admin/action-menu";
 import { MoreLink, Panel, SummaryStrip, type SummaryCell } from "@/components/admin/board";
-import { ProofCard } from "@/components/admin/proofs";
+import { ProofCard, ProofReview } from "@/components/admin/proofs";
 import { paths } from "@/components/admin/routes";
 import { SyncMark } from "@/components/admin/sync";
 import { useRouteParam } from "@/components/admin/route-param";
@@ -197,7 +197,9 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
   const payments = data.payments.filter((p) => codes.has(p.reservationCode));
   const emails = data.emails.filter((e) => !!e.reservationCode && codes.has(e.reservationCode));
   const emailsOff = useEmailsOff();
-  const pendingProof = proofs.some((p) => p.status === "pending");
+  const toReview = proofs.filter((p) => p.status === "pending");
+  const reviewed = proofs.filter((p) => p.status !== "pending");
+  const pendingProof = toReview.length > 0;
   const due = balanceDue(m);
   const nights = nightsBetween(r.checkIn, r.checkOut);
   const cabinType = data.cabinTypes.find((c) => c.id === r.cabinTypeId);
@@ -253,9 +255,11 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
       )}
       {(data.channelStays ?? []).some((s) => s.reservationCode === r.code && !s.removedAt) && <Badge tone="info">Enlazada con Booking</Badge>}
       {pendingProof && (
-        <Badge tone="info" icon={<FileTextIcon size={12} />}>
-          Comprobante por revisar
-        </Badge>
+        <a href="#dt-proof-review" className="rounded-full transition-opacity hover:opacity-80">
+          <Badge tone="info" icon={<FileTextIcon size={12} />}>
+            Comprobante por revisar
+          </Badge>
+        </a>
       )}
       {r.status === "pending_deposit" && <Badge tone="warning">{`Sin confirmar · apartada hasta el ${fmtHold(r.depositDueAt)}`}</Badge>}
       {due && <Badge tone="warning">{`Saldo por cobrar: ${cop(due.amount)}`}</Badge>}
@@ -353,6 +357,8 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
           ]}
         />
 
+        <ProofReview proofs={toReview} r={m} />
+
         {ACTIVE_STATUSES.includes(r.status) && <BathroomWarning cabinTypeId={r.cabinTypeId} unit={r.unit} from={r.checkIn} to={addDays(r.checkOut, -1)} />}
         {(r.status === "pending_deposit" || r.status === "expired") && <HoldCard r={r} />}
 
@@ -368,11 +374,11 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
           <div className="flex min-w-0 flex-col gap-4">
             <GuestCard r={r} client={client} onEdit={() => setEditing("guest")} onAddCompanion={() => setEditing("companion")} />
             <Notes r={r} />
-            {proofs.length > 0 && (
+            {reviewed.length > 0 && (
               <Panel
                 id="dt-proofs"
-                title="Comprobantes de pago"
-                subtitle="Transferencias que envió el huésped desde «Mi reserva»."
+                title={pendingProof ? "Comprobantes anteriores" : "Comprobantes de pago"}
+                subtitle="Transferencias que envió el huésped desde «Mi reserva», ya revisadas."
                 action={
                   <span className="flex flex-none items-center gap-1 text-[12px] text-ink-subtle">
                     <LockIcon size={12} />
@@ -381,7 +387,7 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
                 }
               >
                 <ul className="flex flex-col gap-2">
-                  {proofs.map((p) => (
+                  {reviewed.map((p) => (
                     <ProofCard key={p.id} p={p} r={r} />
                   ))}
                 </ul>

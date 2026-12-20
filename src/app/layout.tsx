@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import localFont from "next/font/local";
+import { CookieConsent } from "@/components/site/cookie-consent";
 import { ServiceWorker } from "@/components/site/service-worker";
 import { SiteProvider } from "@/components/site/site-provider";
 import { config } from "@/lib/config";
@@ -52,6 +53,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         </Script>
         <SiteProvider content={content} cabins={cabins}>
           {children}
+          <CookieConsent />
         </SiteProvider>
         <ServiceWorker />
       </body>

@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowRightIcon,
   BathIcon,
+  BookingIcon,
   CalendarIcon,
   ClockIcon,
   FileTextIcon,
@@ -23,20 +24,25 @@ import {
   WhatsAppIcon,
 } from "@/components/ui/icons";
 import { balanceDue, buildClients, delta, paymentState, paymentsOf, pendingOf, recordsByCode, valueOf } from "@/lib/admin-metrics";
-import { BLOCKING_STATUSES, busyBlocks, isFromBooking } from "@/lib/booking";
+import { BLOCKING_STATUSES, CHANNEL_NAME, busyBlocks, isBookingStay, isFromBooking } from "@/lib/booking";
 import { MONTHS, MS, addDays, cop, countdown, fmtDate, fmtFullDate, nightsBetween, parseISO, plural, waTo } from "@/lib/format";
-import type { Reservation } from "@/lib/types";
+import type { AdminData, ChannelStay, Reservation } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
 import { Delta, Figure, MoreLink, Panel, money } from "@/components/admin/board";
 import { displayName } from "@/components/admin/account";
 import { Count, useTweened } from "@/components/admin/motion";
 import { useLabelTip, useTip } from "@/components/ui/floating";
 import { NewReservationDialog } from "@/components/admin/new-reservation";
+import { BookingStayDialog } from "@/components/admin/booking-stay";
 import { paths } from "@/components/admin/routes";
 import { ARRIVING, DEPARTING } from "@/components/admin/shared";
 import { Badge, Button, EmptyState, IconButton, ModalPresence, Segmented, buttonClass, enter, iconButtonClass } from "@/components/admin/ui";
 
 type Data = ReturnType<typeof useAdmin>["data"];
+
+// Noches de Booking que aún no tienen los datos del huésped: no son reservas del panel, pero alguien llega, está o sale.
+// Las ya completadas son reservas (las cuenta `reservations`); los ecos del propio panel no cuentan.
+const bookingStays = (d: Pick<AdminData, "channelStays">) => (d.channelStays ?? []).filter(isBookingStay);
 
 /* ───────────── Cálculos ───────────── */
 
@@ -160,22 +166,32 @@ function Pulse({ arr, dep }: { arr: Reservation[]; dep: Reservation[] }) {
   const tonight = occupancy(data, today);
   const inHouse = data.reservations.filter((r) => r.status === "checked_in");
   const guests = inHouse.reduce((n, r) => n + r.adults + r.children, 0);
+  const stays = bookingStays(data);
+  const bArr = stays.filter((x) => x.checkIn === today).length;
+  const bDep = stays.filter((x) => x.checkOut === today).length;
+  const bIn = stays.filter((x) => x.checkIn < today && x.checkOut > today).length;
+  const fromBooking = (n: number) => (n ? ` · ${n} de Booking` : "");
   const toCollect = data.reservations.reduce((s, r) => s + pendingOf(r).total, 0);
   const [fill] = useTweened([tonight.pc], { delay: DELAY, duration: 900 });
   const cells: { label: string; value: ReactNode; hint: string; icon: ReactNode }[] = [
     {
       label: "Llegan hoy",
-      value: <Count value={arr.length} delay={DELAY} />,
-      hint: arr.length ? "por recibir" : "sin llegadas",
+      value: <Count value={arr.length + bArr} delay={DELAY} />,
+      hint: arr.length + bArr ? `por recibir${fromBooking(bArr)}` : "sin llegadas",
       icon: <LoginIcon size={16} />,
     },
     {
       label: "Salen hoy",
-      value: <Count value={dep.length} delay={DELAY} />,
-      hint: dep.length ? "por entregar" : "sin salidas",
+      value: <Count value={dep.length + bDep} delay={DELAY} />,
+      hint: dep.length + bDep ? `por entregar${fromBooking(bDep)}` : "sin salidas",
       icon: <LogoutIcon size={16} />,
     },
-    { label: "En estadía", value: <Count value={inHouse.length} delay={DELAY} />, hint: plural(guests, "huésped", "huéspedes"), icon: <HomeIcon size={16} /> },
+    {
+      label: "En estadía",
+      value: <Count value={inHouse.length + bIn} delay={DELAY} />,
+      hint: inHouse.length || !bIn ? `${plural(guests, "huésped", "huéspedes")}${fromBooking(bIn)}` : `${bIn} de Booking`,
+      icon: <HomeIcon size={16} />,
+    },
     { label: "Por cobrar", value: <Count value={toCollect} format={money} delay={DELAY} />, hint: "abonos y saldos", icon: <WalletIcon size={16} /> },
   ];
   return (
@@ -461,12 +477,15 @@ const SPAN = 14; // días antes y después de hoy
 function Occupancy() {
   const { data, today } = useAdmin();
   const tip = useTip();
+  const stays = bookingStays(data);
   const days = Array.from({ length: SPAN * 2 + 1 }, (_, i) => {
     const day = addDays(today, i - SPAN);
     return {
       day,
       ...occupancy(data, day),
-      arrivals: data.reservations.filter((r) => r.checkIn === day && ARRIVING.concat(["checked_in"]).includes(r.status)).length,
+      arrivals:
+        data.reservations.filter((r) => r.checkIn === day && ARRIVING.concat(["checked_in"]).includes(r.status)).length +
+        stays.filter((x) => x.checkIn === day).length,
     };
   });
   const tonight = days[SPAN];
@@ -687,7 +706,8 @@ function Sources() {
 
 /* ───────────── Movimiento de hoy ───────────── */
 
-type Move = { r: Reservation; kind: "llegada" | "salida" | "estadia" | "plazo"; time: string };
+// Una fila es una reserva del panel o una noche de Booking sin datos del huésped.
+type Move = { kind: "llegada" | "salida" | "estadia" | "plazo"; time: string } & ({ r: Reservation; stay?: never } | { r?: never; stay: ChannelStay });
 type MoveFilter = "todo" | Move["kind"];
 const MOVE_META: Record<Move["kind"], { label: string; icon: ReactNode; dot: string }> = {
   llegada: { label: "Llegada", icon: <LoginIcon size={14} />, dot: "bg-pink" },
@@ -701,7 +721,9 @@ function TodayTable({ arr, dep }: { arr: Reservation[]; dep: Reservation[] }) {
   const { data, today, now, cabinLabel } = useAdmin();
   const s = data.site.settings;
   const [filter, setFilter] = useState<MoveFilter>("todo");
+  const [completing, setCompleting] = useState<ChannelStay | null>(null);
   const staying = data.reservations.filter((r) => r.status === "checked_in" && r.checkIn < today && r.checkOut > today);
+  const stays = bookingStays(data);
   const endOfDay = Date.parse(`${today}T23:59:59-05:00`);
   const due = data.reservations.filter((r) => r.status === "pending_deposit" && Date.parse(r.depositDueAt) <= endOfDay && Date.parse(r.depositDueAt) > now);
   const moves: Move[] = [
@@ -709,6 +731,9 @@ function TodayTable({ arr, dep }: { arr: Reservation[]; dep: Reservation[] }) {
     ...dep.map((r) => ({ r, kind: "salida" as const, time: s.checkOutTime })),
     ...due.map((r) => ({ r, kind: "plazo" as const, time: hhmm(r.depositDueAt) })),
     ...staying.map((r) => ({ r, kind: "estadia" as const, time: "" })),
+    ...stays.filter((x) => x.checkIn === today).map((stay) => ({ stay, kind: "llegada" as const, time: s.checkInStart })),
+    ...stays.filter((x) => x.checkOut === today).map((stay) => ({ stay, kind: "salida" as const, time: s.checkOutTime })),
+    ...stays.filter((x) => x.checkIn < today && x.checkOut > today).map((stay) => ({ stay, kind: "estadia" as const, time: "" })),
   ].sort((a, b) => ((a.time || "99") < (b.time || "99") ? -1 : 1));
   const list = moves.filter((m) => filter === "todo" || m.kind === filter);
   const count = (k: Move["kind"]) => moves.filter((m) => m.kind === k).length;
@@ -757,6 +782,7 @@ function TodayTable({ arr, dep }: { arr: Reservation[]; dep: Reservation[] }) {
             <tbody>
               {list.map((m) => {
                 const meta = MOVE_META[m.kind];
+                if (m.stay) return <BookingStayRow key={`${m.kind}:${m.stay.id}`} m={m} stay={m.stay} onComplete={() => setCompleting(m.stay)} />;
                 const pay = paymentState(m.r);
                 return (
                   <tr key={`${m.kind}:${m.r.code}`} className="border-b border-line last:border-b-0 hover:bg-panel/70">
@@ -809,7 +835,44 @@ function TodayTable({ arr, dep }: { arr: Reservation[]; dep: Reservation[] }) {
           title={filter === "todo" ? "Hoy no hay llegadas, salidas ni huéspedes en estadía." : "Nada en este filtro hoy."}
         />
       )}
+      <ModalPresence>{completing && <BookingStayDialog stay={completing} onClose={() => setCompleting(null)} />}</ModalPresence>
     </Panel>
+  );
+}
+
+// Noche de Booking sin datos: se ve como «Reserva Booking» y se completa con los datos del extranet desde aquí.
+function BookingStayRow({ m, stay, onComplete }: { m: Move; stay: ChannelStay; onComplete: () => void }) {
+  const { cabinLabel } = useAdmin();
+  const meta = MOVE_META[m.kind];
+  return (
+    <tr className="border-b border-line last:border-b-0 hover:bg-panel/70">
+      <td className="py-3 pl-5 font-semibold text-ink tabular-nums">{m.time || "—"}</td>
+      <td className="max-w-[220px] py-3 pr-3">
+        <button type="button" onClick={onComplete} className="flex max-w-full items-center gap-1.5 text-left font-medium text-ink hover:underline">
+          <BookingIcon size={13} className="flex-none text-status-booking" />
+          <span className="truncate">{CHANNEL_NAME}</span>
+        </button>
+        <span className="block truncate text-[11.5px] text-ink-muted">{cabinLabel(stay.cabinTypeId, stay.unit)}</span>
+      </td>
+      <td className="py-3 pr-3">
+        <span className="inline-flex items-center gap-1.5 text-ink">
+          <span aria-hidden="true" className={`grid size-6 place-items-center rounded-full text-ink ${meta.dot}`}>
+            {meta.icon}
+          </span>
+          {m.kind === "estadia" ? `Sale ${fmtDate(stay.checkOut)}` : meta.label}
+        </span>
+      </td>
+      <td className="py-3 pr-3">
+        <Badge tone="warning">Sin datos del huésped</Badge>
+      </td>
+      <td className="py-3 pr-5">
+        <span className="flex justify-end">
+          <Button size="sm" variant="ghost" onClick={onComplete}>
+            Completar
+          </Button>
+        </span>
+      </td>
+    </tr>
   );
 }
 
@@ -821,7 +884,8 @@ function Upcoming() {
   const list = data.reservations
     .filter((r) => r.checkIn > today && r.checkIn <= addDays(today, 7) && ARRIVING.includes(r.status))
     .sort((a, b) => (a.checkIn < b.checkIn ? -1 : 1));
-  const days = [...new Set(list.map((r) => r.checkIn))];
+  const stays = bookingStays(data).filter((x) => x.checkIn > today && x.checkIn <= addDays(today, 7));
+  const days = [...new Set([...list.map((r) => r.checkIn), ...stays.map((x) => x.checkIn)])].sort();
   return (
     <Panel id="d-up" title="Próximas llegadas" action={<MoreLink href={paths.calendario()}>Ver todas</MoreLink>}>
       {days.length ? (
@@ -843,6 +907,21 @@ function Upcoming() {
                           <span className="block truncate text-[13px] font-medium text-ink group-hover:underline">{r.guest.fullName}</span>
                           <span className="block truncate text-[11.5px] text-ink-muted">
                             {`${cabinLabel(r.cabinTypeId, r.unit)} · ${plural(nightsBetween(r.checkIn, r.checkOut), "noche", "noches")}${day === addDays(today, 1) ? " · mañana" : ""}`}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  {stays
+                    .filter((x) => x.checkIn === day)
+                    .map((x) => (
+                      <li key={x.id}>
+                        <Link href={paths.booking} className="group block min-w-0">
+                          <span className="flex items-center gap-1.5 truncate text-[13px] font-medium text-ink group-hover:underline">
+                            <BookingIcon size={12} className="flex-none text-status-booking" />
+                            {CHANNEL_NAME}
+                          </span>
+                          <span className="block truncate text-[11.5px] text-ink-muted">
+                            {`${cabinLabel(x.cabinTypeId, x.unit)} · ${plural(nightsBetween(x.checkIn, x.checkOut), "noche", "noches")}${day === addDays(today, 1) ? " · mañana" : ""}`}
                           </span>
                         </Link>
                       </li>

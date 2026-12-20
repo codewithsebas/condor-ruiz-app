@@ -237,10 +237,32 @@ export function dayRateFor(s: Pick<RateSeason, "dayRates">, night: string) {
   return rules.find((r) => r.dates.includes(night)) ?? rules.find((r) => r.weekdays.includes(dow)) ?? null;
 }
 
-// Tarifa de una noche: la temporada activa que la cubre (con su precio por día, si lo tiene) o, si no hay, la tarifa
-// base de la cabaña (con su precio por día de la semana, si lo tiene).
+// Temporadas anidadas: una temporada puede ir dentro de otra (diciembre dentro de «Año 2027») y en esas noches gana la
+// más corta. Lo que no se permite es un cruce a medias o dos con las mismas fechas: ahí no habría un precio claro.
+type SeasonSpan = Pick<RateSeason, "from" | "to">;
+const within = (a: SeasonSpan, b: SeasonSpan) => b.from <= a.from && a.to <= b.to; // a cabe en b
+export const seasonsClash = (a: SeasonSpan, b: SeasonSpan) =>
+  a.from <= b.to && b.from <= a.to && ((a.from === b.from && a.to === b.to) || (!within(a, b) && !within(b, a)));
+
+// La temporada activa que manda en una noche de la cabaña: de las que la cubren, la más corta.
+export function seasonFor(seasons: RateSeason[], cabinTypeId: string, night: string): RateSeason | null {
+  let best: RateSeason | null = null;
+  for (const x of seasons)
+    if (
+      x.activa &&
+      x.cabinTypeId === cabinTypeId &&
+      x.from <= night &&
+      night <= x.to &&
+      (!best || nightsBetween(x.from, x.to) < nightsBetween(best.from, best.to))
+    )
+      best = x;
+  return best;
+}
+
+// Tarifa de una noche: la temporada activa que manda (con su precio por día, si lo tiene) o, si no hay, la tarifa base
+// de la cabaña (con su precio por día de la semana, si lo tiene).
 export function nightlyRate(t: Priced, seasons: RateSeason[], night: string) {
-  const s = seasons.find((x) => x.activa && x.cabinTypeId === t.id && x.from <= night && night <= x.to);
+  const s = seasonFor(seasons, t.id, night);
   const r = s ? dayRateFor(s, night) : dayRateFor({ dayRates: t.dayRates ?? [] }, night);
   const source = r ?? s ?? t;
   const from = rateFrom(source);

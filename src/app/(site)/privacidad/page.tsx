@@ -53,7 +53,14 @@ export default async function PrivacyPage() {
           Aplicamos medidas técnicas y administrativas para proteger tus datos. Los conservamos durante el tiempo necesario para las finalidades descritas y las
           obligaciones legales.
         </p>
-        <h2 className={h2}>7. Vigencia</h2>
+        <h2 className={h2}>7. Cookies y almacenamiento en tu navegador</h2>
+        <p>
+          Usamos cookies y el almacenamiento de tu navegador solo con tu autorización, que te pedimos al entrar al sitio. Las necesarias mantienen tu reserva
+          mientras la haces, protegen el formulario contra robots (hCaptcha), permiten pagar con tarjeta (Wompi) y recuerdan tu elección. Las de preferencias
+          recuerdan en tu dispositivo las reservas que haces o consultas. Las de terceros muestran el mapa de Google Maps, que puede usar sus propias cookies.
+          No usamos publicidad ni rastreadores. Puedes cambiar tu elección en «Preferencias de cookies», al pie de cada página.
+        </p>
+        <h2 className={h2}>8. Vigencia</h2>
         <p>Esta política rige desde el {"{FECHA_DE_VIGENCIA}"}. Publicaremos aquí cualquier cambio.</p>
       </section>
     </main>

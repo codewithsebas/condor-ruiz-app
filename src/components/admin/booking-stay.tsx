@@ -4,11 +4,11 @@
 // extranet y la noche se convierte en una reserva del panel (confirmada, sin abono y sin correos).
 import { useState } from "react";
 import { BookingIcon, CheckIcon, CloseIcon, HomeIcon, UsersIcon } from "@/components/ui/icons";
-import { CHANNEL_NAME, staysWithoutData } from "@/lib/booking";
+import { CHANNEL_NAME, joinName, nameErrors, staysWithoutData } from "@/lib/booking";
 import { api, type ValidationError } from "@/lib/client/api";
 import { fmtDate, nightsBetween, plural } from "@/lib/format";
 import type { ChannelStay, Companion, DocType, Reservation } from "@/lib/types";
-import { CompanionFields } from "@/components/admin/companions";
+import { CardSection, CompanionFields, NameGrid, Optional, PLACEHOLDER, PersonCard, docPlaceholder, initials } from "@/components/admin/companions";
 import { useBookingSync } from "@/components/admin/booking-calendars";
 import { useAdmin } from "@/components/admin/context";
 import { adminInput } from "@/components/admin/shared";
@@ -37,7 +37,11 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
   const { offline } = useBookingSync();
   const type = data.cabinTypes.find((t) => t.id === stay.cabinTypeId);
   const [f, setF] = useState({
-    fullName: "",
+    // Titular: nombre y apellidos por separado, como en Nueva reserva (se guarda el nombre completo armado con ellos).
+    firstName: "",
+    middleName: "",
+    lastName: "",
+    secondLastName: "",
     phone: "",
     city: "",
     email: "",
@@ -58,13 +62,15 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
 
   async function save() {
     if (busy || offline) return;
+    const names = Object.fromEntries(Object.entries(nameErrors(f)).map(([k, v]) => [`guest.${k}`, v]));
+    if (Object.keys(names).length) return setFields(names);
     setBusy(true);
     setError("");
     setFields({});
     try {
       const res = await api.admin.channels.completeStay({
         stayId: stay.id,
-        guest: { fullName: f.fullName, docType: f.docType, docNumber: f.docNumber, email: f.email, phone: f.phone, city: f.city },
+        guest: { fullName: joinName(f), docType: f.docType, docNumber: f.docNumber, email: f.email, phone: f.phone, city: f.city },
         adults: f.adults,
         children: f.children,
         ...(f.companions.length > 0 && { companions: f.companions }),
@@ -86,11 +92,7 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
     }
   }
 
-  const text = (
-    key: "fullName" | "phone" | "city" | "email" | "ref" | "notes",
-    label: string,
-    opts: { error?: string; span?: boolean; type?: string; max?: number; placeholder?: string } = {},
-  ) => (
+  const text = (key: "ref" | "notes", label: string, opts: { error?: string; span?: boolean; type?: string; max?: number; placeholder?: string } = {}) => (
     <Field label={label} className={opts.span ? "col-span-2" : ""} error={opts.error}>
       {(p) => (
         <input
@@ -114,7 +116,7 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
       labelledBy="bs-title"
       dismissOnBackdrop={false}
       initialFocus="input"
-      className="m-auto w-[calc(100%-32px)] max-w-[920px] rounded-[26px] p-0"
+      className="m-auto w-[calc(100%-32px)] max-w-[1040px] rounded-[26px] p-0"
     >
       <form
         noValidate
@@ -150,28 +152,99 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
                 <UsersIcon size={14} />
                 Huésped
               </h3>
-              {text("fullName", "Nombre completo", { span: true, max: 120, error: fields["guest.fullName"] })}
-              {text("phone", "Celular (WhatsApp)", { type: "tel", max: 24, placeholder: "300 123 4567", error: fields["guest.phone"] })}
-              {text("city", "Ciudad (opcional)", { max: 60, error: fields["guest.city"] })}
-              {text("email", "Correo (opcional)", { span: true, type: "email", max: 160, error: fields["guest.email"] })}
-              <fieldset className="col-span-2 flex min-w-0 flex-col gap-1.5">
-                <legend className="mb-1.5 text-[13px] font-semibold text-ink">Tipo de documento</legend>
-                <Segmented label="Tipo de documento" size="sm" value={f.docType} onChange={(v) => set({ docType: v })} options={DOCS} />
-              </fieldset>
-              <Field label="Número de documento" className="col-span-2" error={f.docType === "SD" ? undefined : fields["guest.docNumber"]}>
-                {(p) => (
-                  <input
-                    {...p}
-                    type="text"
-                    autoComplete="off"
-                    maxLength={15}
-                    disabled={f.docType === "SD"}
-                    value={f.docType === "SD" ? "" : f.docNumber}
-                    onChange={(e) => set({ docNumber: e.target.value.replace(/[^A-Za-z0-9]/g, "") })}
-                    className={adminInput}
-                  />
-                )}
-              </Field>
+              {/* El titular, en la misma tarjeta que los acompañantes: nombre, contacto y documento. */}
+              <PersonCard
+                legend="Titular de la reserva"
+                tone="blue"
+                badge={initials(f) || "1"}
+                title={joinName(f) || "Titular"}
+                subtitle={
+                  joinName(f)
+                    ? ["Titular", f.docType !== "SD" && f.docNumber ? `${f.docType} ${f.docNumber.toUpperCase()}` : "Sin documento"].join(" · ")
+                    : "A su nombre queda la reserva"
+                }
+              >
+                <NameGrid
+                  parts={f}
+                  onChange={(key, value) => {
+                    set({ [key]: value });
+                    setFields((x) => ({ ...x, [`guest.${key}`]: "" }));
+                  }}
+                  err={(key) => fields[`guest.${key}`] || (key === "firstName" ? fields["guest.fullName"] : undefined) || undefined}
+                />
+                <CardSection grid>
+                  <Field label="Celular (WhatsApp)" error={fields["guest.phone"]}>
+                    {(p) => (
+                      <input
+                        {...p}
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="off"
+                        maxLength={24}
+                        value={f.phone}
+                        placeholder={PLACEHOLDER.phone}
+                        onChange={(e) => set({ phone: e.target.value })}
+                        className={adminInput}
+                      />
+                    )}
+                  </Field>
+                  <Field label={<Optional>Ciudad</Optional>} error={fields["guest.city"]}>
+                    {(p) => (
+                      <input
+                        {...p}
+                        type="text"
+                        autoComplete="off"
+                        maxLength={60}
+                        value={f.city}
+                        placeholder={PLACEHOLDER.city}
+                        onChange={(e) => set({ city: e.target.value })}
+                        className={adminInput}
+                      />
+                    )}
+                  </Field>
+                  <Field label={<Optional>Correo</Optional>} error={fields["guest.email"]} className="min-[420px]:col-span-2">
+                    {(p) => (
+                      <input
+                        {...p}
+                        type="email"
+                        inputMode="email"
+                        autoComplete="off"
+                        maxLength={160}
+                        value={f.email}
+                        placeholder={PLACEHOLDER.email}
+                        onChange={(e) => set({ email: e.target.value })}
+                        className={adminInput}
+                      />
+                    )}
+                  </Field>
+                </CardSection>
+                <CardSection>
+                  <fieldset className="flex min-w-0 flex-col gap-1.5">
+                    <legend className="mb-1.5 text-[13px] font-semibold text-ink">Tipo de documento</legend>
+                    <Segmented label="Tipo de documento del titular" size="sm" value={f.docType} onChange={(v) => set({ docType: v })} options={DOCS} />
+                  </fieldset>
+                  <Field
+                    label="Número de documento"
+                    hint={f.docType === "SD" ? "Sin documento: el cliente se agrupa por su celular." : "Sin puntos ni espacios."}
+                    error={f.docType === "SD" ? undefined : fields["guest.docNumber"]}
+                  >
+                    {(p) => (
+                      <input
+                        {...p}
+                        type="text"
+                        autoComplete="off"
+                        inputMode={f.docType === "Pasaporte" ? "text" : "numeric"}
+                        maxLength={15}
+                        disabled={f.docType === "SD"}
+                        value={f.docType === "SD" ? "" : f.docNumber}
+                        placeholder={docPlaceholder(f.docType)}
+                        onChange={(e) => set({ docNumber: e.target.value.replace(/[^A-Za-z0-9]/g, "") })}
+                        className={`${adminInput} tabular-nums disabled:opacity-50`}
+                      />
+                    )}
+                  </Field>
+                </CardSection>
+              </PersonCard>
               <CompanionFields list={f.companions} onChange={(companions) => set({ companions })} people={f.adults + f.children} err={(k) => fields[k]} />
             </section>
             <section

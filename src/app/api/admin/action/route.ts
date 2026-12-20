@@ -1,13 +1,16 @@
 import { after, type NextRequest } from "next/server";
 import {
   TRANSITIONS,
+  addedGuestsNote,
   adjustedQuote,
   cleanCompanions,
   computeQuote,
   findUnit,
   pickAddons,
   withAddons,
+  checkAddGuests,
   normalizePhone,
+  quoteWithAddedGuests,
   unitFree,
   validateCompanions,
   validateGuest,
@@ -238,6 +241,55 @@ export const POST = syncRoute(async (req: NextRequest) => {
         })
         .eq("code", current.code)
         .throwOnError();
+    } else if (b.action === "add_guests") {
+      // Registrar acompañantes (con sus datos) y, si no caben en las personas de la reserva, sumar las que falten: misma
+      // cabaña y mismas fechas. Repetir la operación (cola sin conexión) no hace nada: esos acompañantes ya están.
+      // Reserva con varias cabañas: los acompañantes son del grupo y caben las personas de todas sus cabañas.
+      const others = groupCode
+        ? (await sb.from("reservations").select("code,adults,children,status").eq("group_code", groupCode).throwOnError()).data
+            .filter((m) => m.status !== "cancelled" && m.code !== current.code)
+            .reduce((sum, m) => sum + m.adults + m.children, 0)
+        : 0;
+      const [{ types }, seasons, depositPct] = await Promise.all([loadCabinTypes(sb), loadSeasons(sb, { activeOnly: true }), loadDepositPct(sb)]);
+      const type = types.find((t) => t.id === current.cabin_type_id);
+      const before = toReservation(current);
+      const problem = checkAddGuests(before, type, b, others);
+      if (problem && problem !== "applied") {
+        if (problem.error === "INVALID_BODY") return fail(400, problem.error);
+        return fail(422, problem.error, problem.fields ? { fields: problem.fields } : undefined);
+      }
+      if (!problem) {
+        const { adults, children } = b;
+        const grew = adults + children > current.adults + current.children;
+        const quote = grew ? quoteWithAddedGuests(before, type!, adults + children, b.extra, seasons, depositPct) : before.quote;
+        const added = cleanCompanions(b.companions);
+        const companions = [...(before.companions ?? []), ...added];
+        // Solo si nadie cambió las personas ni los acompañantes mientras tanto.
+        const { data: changed } = await sb
+          .from("reservations")
+          .update({
+            adults,
+            children,
+            quote,
+            companions,
+            // Si ya estaba todo pagado y queda un cobro nuevo, vuelve a quedar saldo pendiente.
+            ...(current.balance_paid_at && quote.total > current.paid_amount && { balance_paid_at: null }),
+          })
+          .eq("code", current.code)
+          .eq("version", current.version)
+          .select("code")
+          .throwOnError();
+        if (!changed.length) return fail(409, "VERSION_CONFLICT");
+        if (groupCode) await sb.from("reservations").update({ companions }).eq("group_code", groupCode).neq("code", current.code).throwOnError();
+        const note = addedGuestsNote(
+          before,
+          { adults, children, quote },
+          added.map((c) => c.fullName),
+          me.name || me.email,
+        );
+        const { error: noteErr } = await sb.from("reservation_notes").insert({ reservation_code: current.code, text: note, client_op_id: opId });
+        if (noteErr && noteErr.code !== "23505") throw noteErr;
+      }
     } else if (b.action === "cancel" && groupCode) {
       if (b.group) {
         // La principal al final: su aviso y su correo hablan por el grupo.

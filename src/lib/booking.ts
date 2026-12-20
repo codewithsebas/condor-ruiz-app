@@ -17,6 +17,7 @@ import type {
   PersonRates,
   Quote,
   RateSeason,
+  Reservation,
   ReservationInput,
   ReservationStatus,
   SeasonDayRate,
@@ -39,6 +40,7 @@ export const TRANSITIONS: Record<string, { from: ReservationStatus[]; to?: Reser
   move: { from: ["pending_deposit", "confirmed", "rescheduled", "checked_in"] },
   adjust: { from: ["pending_deposit", "confirmed", "rescheduled", "checked_in"] },
   addons: { from: ["pending_deposit", "confirmed", "rescheduled", "checked_in"] },
+  add_guests: { from: ["pending_deposit", "confirmed", "rescheduled", "checked_in"] },
   extend_hold: { from: ["pending_deposit", "expired"] },
   note: { from: ["pending_deposit", "confirmed", "cancelled", "expired", "rescheduled", "checked_in", "completed"] },
   guest: { from: ["pending_deposit", "confirmed", "cancelled", "expired", "rescheduled", "checked_in", "completed"] },
@@ -67,8 +69,43 @@ export function validateGuest(g: { fullName?: string; docType?: string; docNumbe
 
 export const COMPANION_DOC_TYPES: CompanionDocType[] = ["CC", "CE", "Pasaporte", "PPT", "TI", "RC"];
 
-// Acompañantes del titular: como mucho, las personas de la reserva menos el titular. Nombre, tipo y número de documento
-// obligatorios; celular, correo y ciudad opcionales (si vienen, válidos). Errores con clave "companions.<i>.<campo>".
+// Partes del nombre de un acompañante: primer nombre, segundo nombre, primer apellido y segundo apellido.
+export type NameParts = Required<Pick<Companion, "firstName" | "middleName" | "lastName" | "secondLastName">>;
+const NAME_PART = /^[\p{L}][\p{L}' .-]*$/u;
+const tidy = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
+
+// Nombre que se muestra: las partes que haya, en orden.
+export const joinName = (p: Partial<NameParts>) => [p.firstName, p.middleName, p.lastName, p.secondLastName].map(tidy).filter(Boolean).join(" ");
+
+// Partes de un acompañante. Si solo tiene el nombre completo (registrados antes), se reparte: 2 palabras = nombre y
+// apellido; 3 = nombre y dos apellidos; 4 o más = dos nombres y el resto apellidos (el último va como segundo apellido).
+export function nameParts(c: Partial<Companion>): NameParts {
+  if (c.firstName !== undefined || c.lastName !== undefined)
+    return { firstName: c.firstName ?? "", middleName: c.middleName ?? "", lastName: c.lastName ?? "", secondLastName: c.secondLastName ?? "" };
+  const w = tidy(c.fullName).split(" ").filter(Boolean);
+  if (w.length <= 2) return { firstName: w[0] ?? "", middleName: "", lastName: w[1] ?? "", secondLastName: "" };
+  if (w.length === 3) return { firstName: w[0], middleName: "", lastName: w[1], secondLastName: w[2] };
+  return { firstName: w[0], middleName: w[1], lastName: w.slice(2, -1).join(" "), secondLastName: w.at(-1)! };
+}
+
+// Errores de las partes de un nombre (titular o acompañante): primer nombre y primer apellido obligatorios; todas, solo letras.
+export function nameErrors(p: Partial<NameParts>): Partial<Record<keyof NameParts, string>> {
+  const f: Partial<Record<keyof NameParts, string>> = {};
+  const check = (key: keyof NameParts, required: string | null) => {
+    const v = tidy(p[key]);
+    if (!v) {
+      if (required) f[key] = required;
+    } else if (v.length > 40 || !NAME_PART.test(v)) f[key] = "Solo letras, sin números.";
+  };
+  check("firstName", "Escribe el primer nombre.");
+  check("middleName", null);
+  check("lastName", "Escribe el primer apellido.");
+  check("secondLastName", null);
+  return f;
+}
+
+// Acompañantes del titular: como mucho, las personas de la reserva menos el titular. Primer nombre y primer apellido
+// obligatorios; segundo nombre, segundo apellido, documento, celular, correo y ciudad opcionales (si vienen, válidos). Los registrados antes, sin las partes, se validan por el nombre completo. Errores con clave "companions.<i>.<campo>".
 export function validateCompanions(list: unknown, people: number): FieldErrors {
   if (list === undefined || list === null) return {};
   if (!Array.isArray(list)) return { companions: "Lista de huéspedes no válida." };
@@ -79,9 +116,13 @@ export function validateCompanions(list: unknown, people: number): FieldErrors {
     const c = (raw ?? {}) as Partial<Record<keyof Companion, unknown>>;
     const s = (v: unknown) => (typeof v === "string" ? v : "");
     const k = (x: string) => `companions.${i}.${x}`;
-    if (s(c.fullName).trim().length < 3 || s(c.fullName).length > 120) f[k("fullName")] = "Escribe el nombre completo.";
+    if (c.firstName !== undefined || c.lastName !== undefined) {
+      for (const [key, msg] of Object.entries(nameErrors(c as Partial<NameParts>))) f[k(key)] = msg;
+    } else if (s(c.fullName).trim().length < 3 || s(c.fullName).length > 120) f[k("fullName")] = "Escribe el nombre completo.";
     if (!COMPANION_DOC_TYPES.includes(s(c.docType) as CompanionDocType)) f[k("docType")] = "Elige el tipo de documento.";
-    if (!/^[A-Za-z0-9]{5,15}$/.test(s(c.docNumber).trim())) f[k("docNumber")] = "Escribe el número de documento (sin puntos).";
+    // El documento es opcional; si se escribe, debe ser válido. Sin número, el tipo no importa.
+    if (s(c.docNumber).trim() && !/^[A-Za-z0-9]{5,15}$/.test(s(c.docNumber).trim()))
+      f[k("docNumber")] = "Entre 5 y 15 letras o números, sin puntos ni espacios.";
     const phone = s(c.phone).replace(/\D/g, "");
     if (phone && (phone.length < 7 || phone.length > 15)) f[k("phone")] = "Escribe un celular válido.";
     if (s(c.email).trim() && (!EMAIL_RE.test(s(c.email).trim()) || s(c.email).length > 160)) f[k("email")] = "Escribe un correo válido.";
@@ -90,16 +131,29 @@ export function validateCompanions(list: unknown, people: number): FieldErrors {
   return f;
 }
 
-// Acompañantes listos para guardar (ya validados): sin espacios de más, documento en mayúsculas y celular normalizado.
+// Acompañantes listos para guardar (ya validados): sin espacios de más, documento en mayúsculas y celular normalizado. Con
+// las partes del nombre, el nombre completo se arma con ellas.
 export function cleanCompanions(list: Companion[] | undefined): Companion[] {
-  return (list ?? []).map((c) => ({
-    fullName: c.fullName.trim(),
-    docType: c.docType,
-    docNumber: c.docNumber.trim().toUpperCase(),
-    phone: c.phone?.trim() ? normalizePhone(c.phone) : "",
-    email: (c.email ?? "").trim(),
-    city: (c.city ?? "").trim(),
-  }));
+  return (list ?? []).map((c) => {
+    const parts =
+      c.firstName !== undefined || c.lastName !== undefined
+        ? {
+            firstName: tidy(c.firstName),
+            middleName: tidy(c.middleName),
+            lastName: tidy(c.lastName),
+            secondLastName: tidy(c.secondLastName),
+          }
+        : null;
+    return {
+      fullName: parts ? joinName(parts) : c.fullName.trim(),
+      ...parts,
+      docType: c.docType,
+      docNumber: c.docNumber.trim().toUpperCase(),
+      phone: c.phone?.trim() ? normalizePhone(c.phone) : "",
+      email: (c.email ?? "").trim(),
+      city: (c.city ?? "").trim(),
+    };
+  });
 }
 
 const IMPORT_STATUSES: ImportRow["status"][] = ["confirmed", "completed", "cancelled"];
@@ -483,6 +537,119 @@ export function adjustedQuote(
   const lodging = Math.max(0, total - addonsTotal(r.addons));
   const q = withAddons(lodging === rate.total ? rate : withTotal(rate, lodging, depositPct), r.addons);
   return r.depositPaidAt ? { ...q, deposit: r.quote.deposit, balance: Math.max(0, total - r.paid) } : q;
+}
+
+/* ───────────── Agregar personas a una reserva ───────────── */
+
+// ¿El valor lo definió un canal (Booking, Excel)? Entonces no se recalcula con la tarifa: lo que se agrega va aparte.
+export const priceFromChannel = (r: { source?: string }) => r.source === "import";
+
+// Valor que puso el canal: el total sin lo que se cobra en la finca.
+export const channelTotal = (q: Pick<Quote, "total" | "onSite">) => q.total - (q.onSite ?? 0);
+
+const MAX_EXTRA = 50_000_000;
+
+const MINOR_DOCS: CompanionDocType[] = ["TI", "RC"];
+// Cómo se reconoce a un acompañante (repetidos, operaciones que llegan dos veces): por su documento; sin documento (es
+// opcional), por su nombre.
+export const companionKey = (c: Partial<Companion>) => {
+  const doc = String(c.docNumber ?? "")
+    .trim()
+    .toUpperCase();
+  return doc ? `${c.docType}:${doc}` : `nombre:${joinName(nameParts(c)).toLowerCase()}`;
+};
+
+// Personas con las que queda la reserva al registrar estos acompañantes: si ya caben (personas − 1 contando a los que ya
+// estaban), las mismas; si no, sube lo justo. Los que traen TI o RC cuentan como niños; los demás, como adultos.
+// `otherPeople`: en una reserva con varias cabañas, las personas de las demás (los acompañantes son del grupo).
+export function peopleForCompanions(r: Pick<Reservation, "adults" | "children" | "companions">, added: Pick<Companion, "docType">[], otherPeople = 0) {
+  const needed = Math.max(0, (r.companions?.length ?? 0) + added.length + 1 - (r.adults + r.children + otherPeople));
+  const kids = Math.min(needed, added.filter((c) => MINOR_DOCS.includes(c.docType)).length);
+  return { adults: r.adults + needed - kids, children: r.children + kids };
+}
+
+export type AddGuestsProblem = {
+  error: "INVALID_BODY" | "FEWER_GUESTS" | "OVER_CAPACITY" | "TOO_MANY_COMPANIONS" | "DUPLICATE_COMPANION" | "VALIDATION_ERROR";
+  fields?: FieldErrors;
+};
+
+// Revisa «Agregar personas»: al menos un acompañante con nombre y documento (celular, correo y ciudad opcionales), sin
+// repetir documentos, y las personas resultantes (`adults`, `children`) nunca menos que antes, dentro del cupo de la cabaña
+// y suficientes para todos los acompañantes. "applied": esos acompañantes ya están (la operación se repitió).
+export function checkAddGuests(
+  r: Pick<Reservation, "adults" | "children" | "companions">,
+  t: Pick<CabinType, "maxPersonas"> | undefined,
+  b: { adults?: unknown; children?: unknown; extra?: unknown; companions?: unknown },
+  otherPeople = 0,
+): AddGuestsProblem | "applied" | null {
+  if (!t || ![b.adults, b.children, b.extra].every((n) => Number.isInteger(n))) return { error: "INVALID_BODY" };
+  const a = b.adults as number;
+  const c = b.children as number;
+  const extra = b.extra as number;
+  if (extra < 0 || extra > MAX_EXTRA || !Array.isArray(b.companions) || !b.companions.length) return { error: "INVALID_BODY" };
+  const list = b.companions as Companion[];
+  const fields = validateCompanions(list, list.length + 1);
+  if (Object.keys(fields).length) return { error: "VALIDATION_ERROR", fields };
+  const existing = new Set((r.companions ?? []).map(companionKey));
+  const keys = list.map(companionKey);
+  if (keys.every((k) => existing.has(k))) return "applied";
+  if (keys.some((k, i) => existing.has(k) || keys.indexOf(k) !== i)) return { error: "DUPLICATE_COMPANION" };
+  if (a < r.adults || c < r.children) return { error: "FEWER_GUESTS" };
+  if (a + c > t.maxPersonas) return { error: "OVER_CAPACITY" };
+  if (existing.size + list.length > a + c + otherPeople - 1) return { error: "TOO_MANY_COMPANIONS" };
+  return null;
+}
+
+// Cobro sugerido por las personas que se agregan: lo que cambia la tarifa (persona adicional o tabla por personas) entre
+// las personas de antes y las de ahora, en las mismas noches. Vale igual para las directas y las de un canal.
+export function addedGuestsCharge(r: Pick<PricedStay, "checkIn" | "checkOut" | "adults" | "children">, t: Priced, people: number, seasons: RateSeason[] = []) {
+  const tariff = (n: number) => computeQuote(t, r.checkIn, r.checkOut, n, seasons).total;
+  return Math.max(0, tariff(people) - tariff(r.adults + r.children));
+}
+
+// Cotización con las personas agregadas y su cobro (`extra`).
+// · Directa: el total sube en `extra` y se recalcula como en «Personas y valor» (un precio especial se conserva).
+// · De un canal: el valor del canal no se toca; `extra` se acumula en onSite (cobro en la finca) y se suma al total, para
+//   que se pueda registrar su pago. El abono es el que ya tenía.
+export function quoteWithAddedGuests(
+  r: PricedStay,
+  t: Priced,
+  people: number,
+  extra: number,
+  seasons: RateSeason[] = [],
+  depositPct = config.depositPct,
+): Quote {
+  const total = r.quote.total + extra;
+  if (!priceFromChannel(r)) return adjustedQuote(r, t, people, total, seasons, depositPct);
+  const deposit = r.quote.deposit;
+  return {
+    ...r.quote,
+    total,
+    onSite: (r.quote.onSite ?? 0) + extra,
+    balance: r.depositPaidAt ? Math.max(0, total - r.paid) : Math.max(0, total - deposit),
+  };
+}
+
+// Constancia en las notas de la reserva: quiénes se agregaron, las personas antes y después, y el cobro. `by`: quién lo hizo.
+export function addedGuestsNote(
+  before: { adults: number; children: number; quote: Quote; source?: string },
+  after: { adults: number; children: number; quote: Quote },
+  names: string[],
+  by?: string,
+) {
+  const people = (x: { adults: number; children: number }) =>
+    `${x.adults} ${x.adults === 1 ? "adulto" : "adultos"}${x.children ? ` y ${x.children} ${x.children === 1 ? "niño" : "niños"}` : ""}`;
+  const who = `${names.length === 1 ? "Huésped agregado" : "Huéspedes agregados"}: ${names.join(", ")}.`;
+  const grew = after.adults + after.children > before.adults + before.children;
+  const extra = after.quote.total - before.quote.total;
+  const money = !grew
+    ? " Ya estaban contados en la reserva: sin cobro adicional."
+    : extra <= 0
+      ? ` Personas: de ${people(before)} a ${people(after)}, sin cobro adicional.`
+      : priceFromChannel(before)
+        ? ` Personas: de ${people(before)} a ${people(after)}. Cobro en la finca: ${cop(extra)} (el valor del canal, ${cop(channelTotal(after.quote))}, no cambia).`
+        : ` Personas: de ${people(before)} a ${people(after)}. Total: ${cop(before.quote.total)} → ${cop(after.quote.total)} (+${cop(extra)}).`;
+  return `${who}${money}${by ? ` Lo hizo ${by}.` : ""}`;
 }
 
 // Celular con indicativo: "300 123 4567" → "+573001234567" (Colombia por defecto); "+1 555…" se conserva.

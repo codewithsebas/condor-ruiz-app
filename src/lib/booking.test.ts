@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   seasonFor,
   seasonsClash,
+  addedGuestsCharge,
+  addedGuestsNote,
   adjustedQuote,
+  channelTotal,
+  checkAddGuests,
+  peopleForCompanions,
+  quoteWithAddedGuests,
   suggestedTotal,
   clashingReservations,
   computeQuote,
@@ -96,6 +102,90 @@ describe("editar personas y valor", () => {
     const base = stay({ paid: 96_000, depositPaidAt: "2026-11-01T00:00:00Z" });
     expect(adjustedQuote(base, cabin, 2, 400_000)).toMatchObject({ total: 400_000, deposit: base.quote.deposit, balance: 304_000 });
     expect(adjustedQuote(base, cabin, 2, 50_000)).toMatchObject({ total: 50_000, balance: 0 });
+  });
+});
+
+describe("agregar personas", () => {
+  const stay = (over = {}) => ({
+    quote: computeQuote(cabin, "2026-11-10", "2026-11-12", 2),
+    checkIn: "2026-11-10",
+    checkOut: "2026-11-12",
+    adults: 2,
+    children: 0,
+    paid: 0,
+    ...over,
+  });
+  // Reserva de Booking: el valor lo puso Booking (450.000 por las dos noches), sin relación con la tarifa del panel.
+  const booking = (over = {}) => stay({ source: "import", quote: { ...withTotal(computeQuote(cabin, "2026-11-10", "2026-11-12", 2), 450_000) }, ...over });
+  const capacity = { maxPersonas: 4 };
+
+  const ana = { fullName: "Ana Pérez", docType: "CC" as const, docNumber: "1234567", phone: "", email: "", city: "" };
+  const nino = { fullName: "Tomás Pérez", docType: "TI" as const, docNumber: "7654321", phone: "", email: "", city: "" };
+
+  it("si el acompañante ya estaba contado, las personas no cambian; si no cabe, suben (TI y RC como niños)", () => {
+    expect(peopleForCompanions(stay(), [ana])).toEqual({ adults: 2, children: 0 });
+    expect(peopleForCompanions(stay(), [ana, nino])).toEqual({ adults: 2, children: 1 });
+    expect(peopleForCompanions(stay({ companions: [ana] }), [{ ...nino, docType: "CC" }])).toEqual({ adults: 3, children: 0 });
+    // En un grupo caben las personas de las demás cabañas.
+    expect(peopleForCompanions(stay(), [ana, nino], 2)).toEqual({ adults: 2, children: 0 });
+  });
+
+  it("exige nombre y documento, no repite documentos, no quita personas y respeta el cupo", () => {
+    const ok = { adults: 2, children: 1, extra: 0, companions: [ana, nino] };
+    expect(checkAddGuests(stay(), capacity, ok)).toBeNull();
+    expect(checkAddGuests(stay(), capacity, { ...ok, companions: [] })).toEqual({ error: "INVALID_BODY" });
+    expect(checkAddGuests(stay(), capacity, { ...ok, companions: [{ ...ana, fullName: "" }] })).toMatchObject({ error: "VALIDATION_ERROR" });
+    // Sin documento también vale (es opcional): se le reconoce por el nombre.
+    expect(checkAddGuests(stay(), capacity, { ...ok, companions: [{ ...ana, docNumber: "" }, nino] })).toBeNull();
+    expect(checkAddGuests(stay({ companions: [{ ...ana, docNumber: "" }] }), capacity, { ...ok, companions: [{ ...ana, docNumber: "" }] })).toBe("applied");
+    expect(checkAddGuests(stay(), capacity, { ...ok, companions: [ana, ana] })).toEqual({ error: "DUPLICATE_COMPANION" });
+    expect(checkAddGuests(stay({ children: 1 }), capacity, { ...ok, children: 0, adults: 3 })).toEqual({ error: "FEWER_GUESTS" });
+    expect(checkAddGuests(stay(), capacity, { ...ok, adults: 4 })).toEqual({ error: "OVER_CAPACITY" });
+    expect(checkAddGuests(stay(), capacity, { ...ok, children: 0 })).toEqual({ error: "TOO_MANY_COMPANIONS" });
+    expect(checkAddGuests(stay(), capacity, { ...ok, extra: -1 })).toEqual({ error: "INVALID_BODY" });
+    expect(checkAddGuests(stay(), undefined, ok)).toEqual({ error: "INVALID_BODY" });
+    // Repetida (cola sin conexión): ya están.
+    expect(checkAddGuests(stay({ companions: [ana, nino], children: 1 }), capacity, ok)).toBe("applied");
+  });
+
+  it("sugiere el cobro con la tarifa por persona adicional de las noches de la estadía", () => {
+    expect(addedGuestsCharge(stay(), cabin, 4)).toBe(2 * 2 * 40_000);
+    // Con tabla por personas, la diferencia entre filas.
+    const tiers = { ...cabin, preciosPersonas: { "2": 200_000, "3": 230_000, "4": 280_000 } };
+    expect(addedGuestsCharge(stay(), tiers, 3)).toBe(2 * 30_000);
+  });
+
+  it("en una directa suma el cobro al total y conserva un precio especial", () => {
+    const quote = withTotal(computeQuote(cabin, "2026-11-10", "2026-11-12", 2), 250_000);
+    const q = quoteWithAddedGuests(stay({ quote }), cabin, 3, 80_000);
+    expect(q).toMatchObject({ total: 330_000, extraGuests: 1, deposit: 99_000 });
+    expect(q.onSite).toBeUndefined();
+  });
+
+  it("en una de Booking no toca el valor de Booking: el cobro queda aparte, en la finca", () => {
+    const r = booking({ paid: 135_000, depositPaidAt: "2026-11-01T00:00:00Z" });
+    const q = quoteWithAddedGuests(r, cabin, 3, 80_000);
+    expect(q).toMatchObject({ total: 530_000, onSite: 80_000, deposit: r.quote.deposit, balance: 395_000, base: r.quote.base });
+    expect(channelTotal(q)).toBe(450_000);
+    // Otra vez: el cobro se acumula y el valor de Booking sigue igual.
+    const again = quoteWithAddedGuests({ ...r, quote: q, adults: 3 }, cabin, 4, 80_000);
+    expect(again).toMatchObject({ total: 610_000, onSite: 160_000 });
+    expect(channelTotal(again)).toBe(450_000);
+  });
+
+  it("deja constancia de quiénes, las personas, el cobro y quién lo hizo", () => {
+    const r = booking();
+    const quote = quoteWithAddedGuests(r, cabin, 3, 80_000);
+    const note = addedGuestsNote(r, { adults: 2, children: 1, quote }, ["Tomás Pérez"], "Ana");
+    expect(note).toContain("Huésped agregado: Tomás Pérez.");
+    expect(note).toContain("de 2 adultos a 2 adultos y 1 niño");
+    expect(note).toContain("Cobro en la finca: $80.000");
+    expect(note).toContain("Lo hizo Ana.");
+    const direct = stay();
+    expect(addedGuestsNote(direct, { adults: 3, children: 0, quote: quoteWithAddedGuests(direct, cabin, 3, 80_000) }, ["Ana Pérez"])).toContain(
+      "Total: $320.000 → $400.000",
+    );
+    expect(addedGuestsNote(direct, { adults: 2, children: 0, quote: direct.quote }, ["Ana Pérez"])).toContain("sin cobro adicional");
   });
 });
 

@@ -34,6 +34,9 @@ import {
   withAddons,
   adjustedQuote,
   seasonsClash,
+  addedGuestsNote,
+  checkAddGuests,
+  quoteWithAddedGuests,
 } from "@/lib/booking";
 import { config } from "@/lib/config";
 import { can, canManageRole, isAdminRole, type Permission } from "@/lib/permissions";
@@ -1431,6 +1434,36 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
         quote: adjustedQuote(r, type, b.adults + b.children, b.total, db.seasons),
         balancePaidAt: r.balancePaidAt && b.total > r.paid ? null : r.balancePaidAt,
       });
+    } else if (body.action === "add_guests") {
+      const b = opts.body as { adults: number; children: number; extra: number; companions: Companion[] };
+      const type = db.cabins.find((c) => c.id === r.cabinTypeId);
+      const others = group.filter((x) => x.code !== r.code && x.status !== "cancelled").reduce((sum, x) => sum + x.adults + x.children, 0);
+      const problem = checkAddGuests(r, type, b, others);
+      if (problem && problem !== "applied") {
+        if (problem.fields) return invalid(problem.fields);
+        return { status: problem.error === "INVALID_BODY" ? 400 : 422, data: { error: problem.error } };
+      }
+      if (!problem) {
+        const grew = b.adults + b.children > r.adults + r.children;
+        const quote = grew ? quoteWithAddedGuests(r, type!, b.adults + b.children, b.extra, db.seasons) : r.quote;
+        const added = cleanCompanions(b.companions);
+        const companions = [...(r.companions ?? []), ...added];
+        const note = addedGuestsNote(
+          r,
+          { adults: b.adults, children: b.children, quote },
+          added.map((c) => c.fullName),
+          "Equipo de prueba",
+        );
+        Object.assign(r, {
+          adults: b.adults,
+          children: b.children,
+          quote,
+          balancePaidAt: r.balancePaidAt && quote.total > r.paid ? null : r.balancePaidAt,
+          notes: [...r.notes, { at: now, text: note }],
+        });
+        for (const x of group) x.companions = companions;
+        r.companions = companions;
+      }
     } else if (body.action === "guest") {
       const { guest: g, companions } = opts.body as { guest: Reservation["guest"]; companions?: Companion[] };
       const people = group.filter((x) => x.status !== "cancelled").reduce((sum, x) => sum + x.adults + x.children, 0);

@@ -10,6 +10,10 @@ import {
   cleanUnitNames,
   cleanUnitsOffWeb,
   adjustedQuote,
+  addedGuestsNote,
+  checkAddGuests,
+  companionKey,
+  quoteWithAddedGuests,
   cleanCompanions,
   computeQuote,
   busyBlocks,
@@ -34,6 +38,7 @@ import {
 } from "@/lib/booking";
 import { addDays, dateOf, isISO, nightsBetween, todayISO } from "@/lib/format";
 import { uuid } from "@/lib/offline/config";
+import { groupOf } from "@/lib/groups";
 import { sorted, unitsOf } from "@/lib/offline/data";
 import { holdUntil, manualPaymentNote, paymentParts, unpaidUntil } from "@/lib/payments";
 import { can, type Permission } from "@/lib/permissions";
@@ -245,6 +250,7 @@ const ACTION_LABEL: Record<string, string> = {
   cancel: "Cancelación",
   reschedule: "Reprogramación",
   move: "Cambio de cabaña",
+  add_guests: "Personas agregadas",
   extend_hold: "Plazo de pago",
   note: "Nota",
   adjust: "Cambio de valor",
@@ -424,6 +430,19 @@ const reservationOps = {
         if (!addons) return fieldErr({ addons: "Alguna decoración ya no está disponible o le falta el texto o el precio. Actualiza la página." });
         if (withAddons(r.quote, addons).total < r.paid) return fieldErr({ addons: "Ya se pagó más que el nuevo total: no se puede quitar esa decoración." });
       }
+      if (p.action === "add_guests") {
+        const others = groupOf(d.reservations, r)
+          .filter((x) => x.code !== r.code && x.status !== "cancelled")
+          .reduce((sum, x) => sum + x.adults + x.children, 0);
+        const problem = checkAddGuests(
+          r,
+          d.cabinTypes.find((t) => t.id === r.cabinTypeId),
+          p,
+          others,
+        );
+        if (problem && problem !== "applied")
+          return err(problem.error === "INVALID_BODY" ? 400 : 422, problem.error, problem.fields ? { fields: problem.fields } : undefined);
+      }
       return p;
     },
     request: (body) => ({ method: "POST", path: "/admin/action", body }),
@@ -467,6 +486,33 @@ const reservationOps = {
           quote,
           balancePaidAt: x.balancePaidAt && quote.total > x.paid ? null : x.balancePaidAt,
         }));
+      }
+      if (p.action === "add_guests") {
+        const type = d.cabinTypes.find((t) => t.id === r.cabinTypeId);
+        const existing = new Set((r.companions ?? []).map(companionKey));
+        if (!type || p.companions.every((c) => existing.has(companionKey(c)))) return d;
+        const grew = p.adults + p.children > r.adults + r.children;
+        const quote = grew ? quoteWithAddedGuests(r, type, p.adults + p.children, p.extra, activeSeasons(d), depositPct(d)) : r.quote;
+        const added = cleanCompanions(p.companions);
+        const companions = [...(r.companions ?? []), ...added];
+        const note = addedGuestsNote(
+          r,
+          { adults: p.adults, children: p.children, quote },
+          added.map((c) => c.fullName),
+        );
+        const next = updateReservation(d, p.code, (x) => ({
+          ...x,
+          adults: p.adults,
+          children: p.children,
+          quote,
+          companions,
+          balancePaidAt: x.balancePaidAt && quote.total > x.paid ? null : x.balancePaidAt,
+          notes: [...x.notes, { at: op.occurredAt, text: note }],
+        }));
+        // Los acompañantes son del grupo: las demás cabañas los ven igual.
+        return groupOf(next.reservations, r)
+          .filter((x) => x.code !== r.code)
+          .reduce((acc, x) => updateReservation(acc, x.code, (y) => ({ ...y, companions })), next);
       }
       if (p.action === "reschedule") {
         const type = d.cabinTypes.find((t) => t.id === r.cabinTypeId);

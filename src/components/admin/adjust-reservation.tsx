@@ -108,6 +108,9 @@ export function AdjustReservationDialog({ r, onClose }: { r: Reservation; onClos
           {r.source === "import" && (
             <Callout tone="info">{`El valor de esta reserva lo definió ${r.channel || "el canal"}: no cambia solo con las personas.`}</Callout>
           )}
+          {!!r.quote.onSite && (
+            <Callout tone="warning">{`Incluye ${cop(r.quote.onSite)} de cobro en la finca por personas agregadas. Al guardar, el valor total queda como un solo valor.`}</Callout>
+          )}
           {linked && <Callout tone="warning">Esta reserva viene de Booking: haz el mismo cambio en el extranet.</Callout>}
           {error && <FieldError>{error}</FieldError>}
         </div>

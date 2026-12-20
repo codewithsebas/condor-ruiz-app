@@ -562,6 +562,31 @@
       transform: translateX(3px);
     }
   }
+  @keyframes ec-reveal-zoom {
+    from {
+      opacity: 0;
+      transform: scale(0.94) translateY(24px);
+    }
+  }
+  @keyframes ec-reveal-pop {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.85);
+    }
+  }
+  /* Ícono de servicio al pasar el mouse: se balancea y su trazo se vuelve a dibujar. */
+  @keyframes ec-icon-sway {
+    0%,
+    100% {
+      transform: rotate(0deg);
+    }
+    25% {
+      transform: rotate(-9deg) scale(1.08);
+    }
+    60% {
+      transform: rotate(6deg) scale(1.04);
+    }
+  }
   @keyframes ec-rise {
     from {
       opacity: 0;
@@ -887,6 +912,16 @@
 }
 
 @layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .group:hover .service-icon {
+      animation: ec-icon-sway 0.7s ease-in-out;
+    }
+    .group:hover .service-icon path {
+      stroke-dasharray: 1;
+      animation: ec-icon-draw 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
+      animation-timeline: auto;
+    }
+  }
   /* Aparece al entrar en pantalla mientras se hace scroll (animación ligada al scroll del navegador, sin JavaScript).
      Donde no hay soporte, o con movimiento reducido, el contenido se ve quieto como siempre. */
   @supports (animation-timeline: view()) {
@@ -901,6 +936,21 @@
          no quedarse a medio aparecer cuando ya se ven casi enteros. */
       .reveal-on-scroll.reveal-tall {
         animation-range: entry var(--reveal-after, 0px) entry calc(280px + var(--reveal-after, 0px));
+      }
+      /* Fotos y bloques grandes: llegan acercándose desde un poco más pequeños. */
+      .reveal-on-scroll.reveal-zoom {
+        animation-name: ec-reveal-zoom;
+      }
+      /* Íconos de servicios: saltan suave a su lugar, en cascada (--reveal-after por columna). */
+      .reveal-on-scroll.reveal-pop {
+        animation-name: ec-reveal-pop;
+      }
+      /* El trazo del ícono de cada servicio se dibuja mientras entra en pantalla. */
+      .service-icon path {
+        stroke-dasharray: 1;
+        animation: ec-icon-draw linear both;
+        animation-timeline: view();
+        animation-range: entry 20% cover 40%;
       }
       /* Capas de un paisaje con profundidad: la distancia la da --parallax en la capa. */
       .parallax-on-scroll {

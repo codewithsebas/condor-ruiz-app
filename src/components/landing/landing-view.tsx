@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { personRatesText } from "@/lib/booking";
 import { BookingProvider, BookingWidget, CabinReserveButton } from "@/components/landing/booking";
 import { CenteredAnchors } from "@/components/landing/centered-anchors";
@@ -9,9 +9,12 @@ import { LandingHeader } from "@/components/landing/landing-header";
 import { Accordion } from "@/components/landing/accordion";
 import { SoaringCondor } from "@/components/landing/soaring-condor";
 import { PhotoLightbox } from "@/components/landing/photo-lightbox";
+import { Carousel } from "@/components/landing/carousel";
+import { RotatingPhoto } from "@/components/landing/rotating-photo";
 import { PhotoSlot } from "@/components/site/photo-slot";
 import { CabinRating } from "@/components/reviews/cabin-reviews";
 import { SiteFooterView } from "@/components/site/footer-view";
+import { ConsentMap } from "@/components/site/cookie-consent";
 import { ArrowRightIcon, LoginIcon, LogoutIcon, PhoneIcon, PinIcon, UsersIcon, WhatsAppFabIcon, WhatsAppIcon } from "@/components/brand/icons";
 import { config, type Cabin } from "@/lib/config";
 import { lines, type SiteConfig, type SiteService, type SiteTexts } from "@/lib/site";
@@ -57,7 +60,8 @@ function WazeIcon() {
 }
 
 // Los íconos de los servicios (Contenido del sitio → Servicios), en trazo fino.
-function ServiceIcon({ icon, size = 26 }: { icon: string; size?: number }) {
+// `animated`: el trazo se dibuja al entrar en pantalla y otra vez al pasar el mouse (globals.css, .service-icon).
+function ServiceIcon({ icon, size = 26, animated = false }: { icon: string; size?: number; animated?: boolean }) {
   return (
     <svg
       width={size}
@@ -69,9 +73,9 @@ function ServiceIcon({ icon, size = 26 }: { icon: string; size?: number }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="flex-none"
+      className={`flex-none ${animated ? "service-icon" : ""}`}
     >
-      <path d={serviceIconPath(icon)} />
+      <path d={serviceIconPath(icon)} pathLength={animated ? 1 : undefined} />
     </svg>
   );
 }
@@ -120,8 +124,14 @@ export function LandingView({
   // Galería: las fotos pequeñas de la portada y las demás de cada cabaña (su foto principal ya está en la tarjeta).
   const glimpse = [...new Set([...[1, 2, 3, 4].map((n) => photos[`hero-thumb-${n}`]), ...cabins.flatMap((c) => c.photos.slice(1))].filter(Boolean))].slice(
     0,
-    6,
+    14,
   );
+  // Experiencias: cada una muestra su foto y, una tras otra, las de la galería que le tocan (repartidas para que dos
+  // recuadros no muestren la misma foto a la vez).
+  const EXP_IDS = ["fogata", "malla", "vista", "aves", "sendero"];
+  const expPhotos = new Set(EXP_IDS.map((id) => photos[`exp-${id}`]).filter(Boolean));
+  const pool = galleryOf(photos, cabins).filter((src) => !expPhotos.has(src));
+  const rotation = (i: number, own?: string) => [...new Set([own, ...pool.filter((_, k) => k % EXP_IDS.length === i)].filter((x): x is string => !!x))];
 
   return (
     <div id="top" className="@container relative overflow-x-clip bg-card text-on-light">
@@ -266,10 +276,14 @@ export function LandingView({
               Lo que encuentras en El Cóndor. Lo marcado como adicional se cotiza aparte.
             </Heading>
             <ul className="grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {services.map((s) => (
-                <li key={s.id} className="reveal-on-scroll flex flex-col items-center gap-3 text-center">
-                  <span className="grid size-[72px] place-items-center rounded-full border border-highlight bg-card text-[color-mix(in_srgb,var(--color-accent)_62%,var(--color-on-light))]">
-                    <ServiceIcon icon={s.icon} size={30} />
+              {services.map((s, i) => (
+                <li
+                  key={s.id}
+                  className="group reveal-on-scroll reveal-pop flex flex-col items-center gap-3 text-center"
+                  style={{ "--reveal-after": `${(i % 6) * 22}px` } as CSSProperties}
+                >
+                  <span className="service-badge grid size-[72px] place-items-center rounded-full border border-highlight bg-card text-[color-mix(in_srgb,var(--color-accent)_62%,var(--color-on-light))] transition-[transform,background-color,box-shadow] duration-300 ease-out group-hover:-translate-y-1 group-hover:bg-highlight/25 group-hover:shadow-[0_14px_24px_-16px_rgb(0_0_0/0.45)]">
+                    <ServiceIcon icon={s.icon} size={30} animated />
                   </span>
                   <h3 className="max-w-[18ch] text-[.96rem] leading-snug font-semibold text-balance">{s.title}</h3>
                   {s.description && <p className="max-w-[24ch] text-[.88rem] leading-snug text-on-light-muted">{s.description}</p>}
@@ -288,11 +302,25 @@ export function LandingView({
             </Heading>
           </div>
           <ul className="grid gap-1.5 md:grid-cols-6">
-            {["fogata", "malla", "vista", "aves", "sendero"].map(experience).map((e, i) => (
-              <li key={e.id} className={`group relative isolate overflow-hidden bg-cta text-white ${i < 2 ? "md:col-span-3" : "md:col-span-2"}`}>
+            {EXP_IDS.map(experience).map((e, i) => (
+              <li
+                key={e.id}
+                className={`group reveal-on-scroll reveal-zoom relative isolate overflow-hidden bg-cta text-white ${i < 2 ? "md:col-span-3" : "md:col-span-2"}`}
+                style={{ "--reveal-after": `${(i < 2 ? i : i - 2) * 40}px` } as CSSProperties}
+              >
                 <div className={`relative ${i < 2 ? "aspect-[4/3] md:aspect-[16/10]" : "aspect-[4/3]"}`}>
                   <div className="absolute inset-0 transition-transform duration-[1.4s] ease-out group-hover:scale-[1.04]">
-                    <PhotoSlot id={`exp-${e.id}`} src={e.src} sizes={i < 2 ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 768px) 34vw, 100vw"} zoom />
+                    {e.src ? (
+                      <RotatingPhoto
+                        photos={rotation(i, e.src)}
+                        alt={e.label}
+                        sizes={i < 2 ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 768px) 34vw, 100vw"}
+                        every={6500}
+                        delay={i * 1300}
+                      />
+                    ) : (
+                      <PhotoSlot id={`exp-${e.id}`} sizes="50vw" />
+                    )}
                   </div>
                   <span
                     aria-hidden="true"
@@ -318,24 +346,24 @@ export function LandingView({
             <div className="gutter-1180">
               <Heading id="galeria-title" label="Galería" title="Un vistazo a El Cóndor" />
             </div>
-            <ul className="no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 lg:justify-center">
+            <Carousel label="Fotos de las cabañas" autoplay={3800} className="reveal-on-scroll gutter-1180">
               {glimpse.map((src, i) => (
                 <li
                   key={src}
-                  className="group relative aspect-[4/5] w-[min(62vw,230px)] flex-none snap-center overflow-hidden rounded-sm bg-card-muted lg:w-auto lg:max-w-[290px] lg:flex-1"
+                  className="group relative aspect-[4/5] w-[min(70vw,280px)] flex-none snap-start overflow-hidden rounded-sm bg-card-muted md:w-[calc((100%-36px)/4)]"
                 >
                   <div className="absolute inset-0 transition-transform duration-[1.4s] ease-out group-hover:scale-[1.05]">
-                    <PhotoSlot src={src} alt={`Foto ${i + 1} de las cabañas`} sizes="290px" zoom />
+                    <PhotoSlot src={src} alt={`Foto ${i + 1} de las cabañas`} sizes="(min-width: 768px) 25vw, 70vw" zoom />
                   </div>
                 </li>
               ))}
-            </ul>
+            </Carousel>
           </section>
         )}
 
         {/* Ocasiones especiales: la decoración se pide al reservar (valor adicional). */}
         <section aria-labelledby="ocasion-title" className="gutter-1280">
-          <div className="relative isolate overflow-hidden rounded-md bg-cta text-cta-text">
+          <div className="reveal-on-scroll reveal-tall reveal-zoom relative isolate overflow-hidden rounded-md bg-cta text-cta-text">
             <div aria-hidden="true" className="absolute inset-y-0 right-0 -z-10 w-full md:w-3/5 [&_img]:object-[50%_30%]">
               {photos["hero-main"] && <PhotoSlot src={photos["hero-main"]} alt="" sizes="(min-width: 768px) 60vw, 100vw" />}
               <span className="absolute inset-0 bg-linear-to-r from-cta via-cta/80 to-cta/25 max-md:bg-cta/80" />
@@ -377,7 +405,7 @@ export function LandingView({
                 ["Check-in", site.checkIn, <LoginIcon key="i" size={22} />],
                 ["Check-out", site.checkOut, <LogoutIcon key="o" size={22} />],
               ].map(([label, value, icon]) => (
-                <div key={label as string} className="flex items-center gap-4 rounded-sm bg-card-muted/70 px-5 py-4">
+                <div key={label as string} className="reveal-on-scroll flex items-center gap-4 rounded-sm bg-card-muted/70 px-5 py-4">
                   <span aria-hidden="true" className="text-[color-mix(in_srgb,var(--color-accent)_62%,var(--color-on-light))]">
                     {icon}
                   </span>
@@ -422,7 +450,7 @@ export function LandingView({
 
         {/* Contacto y ubicación en una sola tarjeta (como la de celebraciones): datos, foto y mapa. */}
         <div className="gutter-1280 pb-[clamp(56px,7vw,104px)]">
-          <div className="grid overflow-hidden rounded-md bg-card-muted/55 ring-1 ring-on-light/8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.85fr)_minmax(0,1.3fr)]">
+          <div className="reveal-on-scroll reveal-tall grid overflow-hidden rounded-md bg-card-muted/55 ring-1 ring-on-light/8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.85fr)_minmax(0,1.3fr)]">
             <section
               id="contacto"
               data-zone="contacto"
@@ -461,12 +489,10 @@ export function LandingView({
               <PhotoSlot id="contact" src={photos.contact} sizes="(min-width: 1024px) 25vw, 100vw" zoom />
             </div>
             <section id="ubicacion" data-zone="ubicacion" aria-labelledby="ubicacion-title" className="relative flex scroll-mt-20 flex-col">
-              <iframe
+              <ConsentMap
                 title={`Mapa de ubicación de ${config.name}`}
                 src={`https://maps.google.com/maps?q=${config.lat},${config.lng}&z=15&output=embed`}
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                className="block min-h-[300px] w-full flex-1 border-0"
+                className="block min-h-[300px] w-full flex-1"
               />
               <div className="flex flex-col gap-4 bg-white p-[clamp(20px,2.4cqi,30px)]">
                 <div>

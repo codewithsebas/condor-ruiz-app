@@ -386,7 +386,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
         {/* Tres columnas en pantallas anchas: estadía, huésped y pago (con el resumen). En el celular, una debajo de otra. */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-0">
           {/* Estadía */}
-          {/* En pantallas anchas, la estadía queda fija mientras se baja por los huéspedes y el pago (las columnas que crecen). */}
+          {/* En pantallas anchas, la estadía y el pago quedan fijos mientras se baja por los huéspedes (la columna que crece). */}
           <section aria-labelledby="nr-stay" className="flex min-w-0 flex-col gap-3 pb-4 lg:pr-6">
             <div className="flex flex-col gap-3 lg:sticky lg:top-5">
               <h3 id="nr-stay" className="flex items-center gap-2 text-[12px] font-bold tracking-[.06em] text-ink-muted uppercase">
@@ -498,7 +498,10 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
           </section>
 
           {/* Huésped */}
-          <section aria-labelledby="nr-guest" className="flex min-w-0 flex-col gap-3 border-t border-line pt-4 pb-3 lg:border-t-0 lg:border-l lg:px-6 lg:pt-0">
+          <section
+            aria-labelledby="nr-guest"
+            className="flex min-w-0 flex-col gap-3 border-t border-line pt-4 pb-3 lg:border-t-0 lg:border-r lg:border-l lg:px-6 lg:pt-0"
+          >
             <div className="flex flex-col gap-3">
               <h3 id="nr-guest" className="flex items-center gap-2 text-[12px] font-bold tracking-[.06em] text-ink-muted uppercase">
                 <UsersIcon size={14} />
@@ -632,7 +635,10 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
           </section>
 
           {/* Pago */}
-          <section aria-labelledby="nr-pay" className="flex min-w-0 flex-col gap-3 border-t border-line pt-4 pb-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+          <section
+            aria-labelledby="nr-pay"
+            className="flex min-w-0 flex-col gap-3 border-t border-line pt-4 pb-4 lg:sticky lg:top-5 lg:self-start lg:border-t-0 lg:pt-0 lg:pl-6"
+          >
             <h3 id="nr-pay" className="flex items-center gap-2 text-[12px] font-bold tracking-[.06em] text-ink-muted uppercase">
               <WalletIcon size={14} />
               Pago

@@ -1,13 +1,25 @@
 "use client";
 
 // Acciones de una reserva. Las del día a día (pagos, check-in, check-out) van a la vista; las que cambian la reserva
-// (fechas, cabaña, personas y valor) y cancelar van juntas en un menú, cada una con una línea de lo que hace.
+// (fechas, cabaña, agregar personas, personas y valor) y cancelar van juntas en un menú, cada una con una línea de lo que hace.
 import { useRef, useState, type ReactNode } from "react";
-import { BanIcon, CalendarIcon, DollarIcon, ChevronDownIcon, CloseIcon, LoginIcon, LogoutIcon, MoreIcon, PencilIcon, SwapIcon } from "@/components/ui/icons";
+import {
+  BanIcon,
+  CalendarIcon,
+  DollarIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  LoginIcon,
+  LogoutIcon,
+  MoreIcon,
+  PencilIcon,
+  SwapIcon,
+  UserPlusIcon,
+} from "@/components/ui/icons";
 import { Popover, useLabelTip } from "@/components/ui/floating";
 import { buttonClass, iconButtonClass } from "@/components/admin/ui";
 
-export type ActionKind = "pay" | "checkin" | "checkout" | "reschedule" | "move" | "adjust" | "cancel" | "cancel-group";
+export type ActionKind = "pay" | "checkin" | "checkout" | "reschedule" | "move" | "add_guests" | "adjust" | "cancel" | "cancel-group";
 export type Action = { id: ActionKind; label: string; hint?: string; primary: boolean; danger: boolean; disabled?: string; run: () => void };
 
 // Icono y gesto (globals.css, [data-gesture]) de cada acción.
@@ -17,13 +29,14 @@ export const ACTION_ICON: Record<ActionKind, { icon: (size: number) => ReactNode
   checkout: { icon: (s) => <LogoutIcon size={s} />, gesture: "checkout" },
   reschedule: { icon: (s) => <CalendarIcon size={s} />, gesture: "calendar" },
   move: { icon: (s) => <SwapIcon size={s} />, gesture: "checkin" },
+  add_guests: { icon: (s) => <UserPlusIcon size={s} />, gesture: "checkin" },
   adjust: { icon: (s) => <PencilIcon size={s} />, gesture: "checkin" },
   // Sin grupo, «Cancelar reserva»; en un grupo, la X es solo esta cabaña y el círculo tachado, todo el grupo.
   cancel: { icon: (s) => <CloseIcon size={s} />, gesture: "cancel" },
   "cancel-group": { icon: (s) => <BanIcon size={s} />, gesture: "cancel" },
 };
 
-const EDIT_ORDER: ActionKind[] = ["reschedule", "move", "adjust"];
+const EDIT_ORDER: ActionKind[] = ["reschedule", "move", "add_guests", "adjust"];
 export const inMenu = (a: Action) => a.danger || EDIT_ORDER.includes(a.id);
 
 // `compact`: botón «⋯» para las filas de una lista; si no, «Editar reserva».

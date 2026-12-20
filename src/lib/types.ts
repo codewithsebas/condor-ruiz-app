@@ -69,6 +69,9 @@ export type Quote = {
   adjustment?: number;
   // Decoraciones con costo: ya sumadas en total; el abono no las incluye (se pagan con el saldo).
   addons?: number;
+  // Reservas de un canal (Booking, importadas): lo que se agregó después en el panel (personas adicionales) y se cobra en la
+  // finca. Ya está sumado en `total`; el valor que puso el canal es total - onSite y no cambia.
+  onSite?: number;
 };
 
 // Decoración elegida para una reserva: copia del catálogo al momento de agregarla (nombre y precio acordados).
@@ -103,7 +106,12 @@ export type CompanionDocType = "CC" | "CE" | "Pasaporte" | "PPT" | "TI" | "RC";
 
 // Otra persona que se hospeda con el titular. Nombre y documento obligatorios; lo demás, opcional ("" si no se dio).
 export type Companion = {
-  fullName: string;
+  fullName: string; // nombres y apellidos juntos (lo que se muestra); con las partes, se arma con ellas
+  // Por separado (los acompañantes registrados antes solo tienen fullName). Segundo nombre y segundo apellido, opcionales.
+  firstName?: string;
+  middleName?: string;
+  lastName?: string;
+  secondLastName?: string;
   docType: CompanionDocType;
   docNumber: string;
   phone: string;
@@ -545,6 +553,10 @@ export type AdminAction =
   | { code: string; action: "adjust"; adults: number; children: number; total: number }
   // Otras 24 horas para pagar el abono: amplía la retención o, si venció, la reactiva si hay cabaña libre.
   | { code: string; action: "extend_hold"; group?: boolean }
+  // Registrar más huéspedes (acompañantes, con sus datos) en la misma cabaña. `adults` y `children`: las personas con las
+  // que queda la reserva (nunca menos que antes; suben si los acompañantes no caben). `extra`: el cobro por las personas que
+  // se suman, el que vio quien confirmó. Directas: se suma al total. De un canal (Booking): aparte, como cobro en la finca.
+  | { code: string; action: "add_guests"; adults: number; children: number; extra: number; companions: Companion[] }
   | { code: string; action: "note"; text: string }
   // Corregir o completar los datos del huésped (p. ej. el documento de una reserva importada).
   | { code: string; action: "guest"; guest: Guest; companions?: Companion[] }

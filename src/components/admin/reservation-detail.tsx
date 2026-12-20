@@ -22,10 +22,10 @@ import {
   LogoutIcon,
   MoonIcon,
   PencilIcon,
-  PlusIcon,
   RefreshIcon,
   StarOutlineIcon,
   UserIcon,
+  UserPlusIcon,
   UsersIcon,
   WalletIcon,
   WhatsAppIcon,
@@ -33,7 +33,22 @@ import {
 } from "@/components/ui/icons";
 import { StatusPill } from "@/components/ui/status-pill";
 import { balanceDue, buildClients, pendingOf, typeMarks, type ClientSummary } from "@/lib/admin-metrics";
-import { ACTIVE_STATUSES, CHANNEL_NAME, busyBlocks, isFromBooking, unitLabel, unitName, validateCompanions, validateGuest } from "@/lib/booking";
+import {
+  ACTIVE_STATUSES,
+  CHANNEL_NAME,
+  busyBlocks,
+  channelTotal,
+  isFromBooking,
+  joinName,
+  nameErrors,
+  nameParts,
+  priceFromChannel,
+  unitLabel,
+  unitName,
+  validateCompanions,
+  validateGuest,
+  type NameParts,
+} from "@/lib/booking";
 import { api } from "@/lib/client/api";
 import { config } from "@/lib/config";
 import { can } from "@/lib/permissions";
@@ -43,14 +58,24 @@ import { PaymentFields, cashSplitError, type PayChoice, type PayOption } from "@
 import { PAYMENT_STATUS, depositPctOf, kindLabel, unpaidUntil } from "@/lib/payments";
 import { fmtTime } from "@/lib/site";
 import type { ApiResult, Companion, DocType, EmailRecord, Guest, PayMethod, PaymentRecord, Reservation } from "@/lib/types";
-import { Combobox } from "@/components/ui/combobox";
-import { CompanionFields, emptyCompanion } from "@/components/admin/companions";
+import {
+  CardSection,
+  CompanionFields,
+  NameGrid,
+  Optional,
+  PLACEHOLDER,
+  PersonCard,
+  docPlaceholder,
+  emptyCompanion,
+  initials,
+} from "@/components/admin/companions";
 import { useAdmin } from "@/components/admin/context";
 import { BathroomWarning } from "@/components/admin/bathrooms";
 import { initialsOf } from "@/components/admin/calendar/shared";
 import { MoveCabinDialog } from "@/components/admin/move-cabin";
 import { AddonsCard } from "@/components/admin/addons";
 import { AdjustReservationDialog } from "@/components/admin/adjust-reservation";
+import { AddGuestsDialog } from "@/components/admin/add-guests";
 import { ACTION_ICON, ActionMenu, inMenu, type Action, type ActionKind } from "@/components/admin/action-menu";
 import { MoreLink, Panel, SummaryStrip, type SummaryCell } from "@/components/admin/board";
 import { ProofCard, ProofReview } from "@/components/admin/proofs";
@@ -74,6 +99,7 @@ import {
   Modal,
   ModalPresence,
   PageHeader,
+  Segmented,
   Stars,
   buttonClass,
 } from "@/components/admin/ui";
@@ -351,7 +377,12 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
               value: r.adults + r.children,
               hint: `${plural(r.adults, "adulto", "adultos")}${r.children ? ` · ${plural(r.children, "niño", "niños")}` : ""}${r.pet?.hasPet ? " · mascota" : ""}`,
               icon: <UsersIcon size={16} />,
-              action: cardAction("adjust", "Editar"),
+              action: (
+                <span className="flex flex-wrap gap-x-3">
+                  {!actions.find((x) => x.id === "add_guests")?.disabled && cardAction("add_guests", "Agregar")}
+                  {cardAction("adjust", "Editar")}
+                </span>
+              ),
             },
             { label: "Siguiente paso", value: next.value, hint: next.hint, icon: <ClockIcon size={16} /> },
           ]}
@@ -372,7 +403,7 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
             <EmailsCard r={gm} emails={emails} off={emailsOff} />
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <GuestCard r={r} client={client} onEdit={() => setEditing("guest")} onAddCompanion={() => setEditing("companion")} />
+            <GuestCard r={r} client={client} onEdit={() => setEditing("guest")} onAddGuests={actions.find((x) => x.id === "add_guests" && !x.disabled)?.run} />
             <Notes r={r} />
             {reviewed.length > 0 && (
               <Panel
@@ -563,22 +594,21 @@ const Chip = ({ children, className = "" }: { children: ReactNode; className?: s
 
 /* ───────────── Huésped ───────────── */
 
-const DOC_TYPES: { value: DocType; label: string; description?: string }[] = [
-  { value: "CC", label: "Cédula de ciudadanía" },
-  { value: "CE", label: "Cédula de extranjería" },
+// Tipos de documento al editar el titular, cortos como en Nueva reserva (y «Sin documento» para las importadas).
+const EDIT_DOCS: { value: DocType; label: string }[] = [
+  { value: "CC", label: "CC" },
+  { value: "CE", label: "CE" },
   { value: "Pasaporte", label: "Pasaporte" },
-  { value: "PPT", label: "Permiso por protección temporal" },
-  { value: "SD", label: "Sin documento", description: "El cliente se agrupa por su celular" },
+  { value: "PPT", label: "PPT" },
+  { value: "SD", label: "Sin documento" },
 ];
 const docLabel = (g: Guest) => (g.docType === "SD" ? "Sin documento" : `${g.docType} ${g.docNumber}`);
 
 // El huésped y su historial como cliente, en el bloque turquesa del diseño (el detalle de la visita): nombre grande,
 // etiquetas y los datos de contacto a la vista. El nombre abre la ficha del cliente.
-function GuestCard({ r, client, onEdit, onAddCompanion }: { r: Reservation; client?: ClientSummary; onEdit: () => void; onAddCompanion: () => void }) {
+function GuestCard({ r, client, onEdit, onAddGuests }: { r: Reservation; client?: ClientSummary; onEdit: () => void; onAddGuests?: () => void }) {
   const { data } = useAdmin();
   const g = r.guest;
-  // Acompañantes que caben: las personas de la reserva (o del grupo) menos el titular.
-  const cap = Math.max(0, groupOf(data.reservations, r).reduce((sum, x) => sum + x.adults + x.children, 0) - 1);
   const companions = r.companions ?? [];
   const trust = client?.profile && client.profile.trust !== "sin_evaluar" ? TRUST[client.profile.trust] : null;
   const tags: { label: string; alert?: boolean }[] = [
@@ -703,11 +733,17 @@ function GuestCard({ r, client, onEdit, onAddCompanion }: { r: Reservation; clie
         ]}
       />
 
-      {/* Los demás huéspedes: nombre y documento siempre; el contacto, si lo dieron. */}
-      {(companions.length > 0 || cap > 0) && (
+      {/* Quienes vienen con el titular: nombre siempre; el documento y el contacto, si los dieron. «Agregar personas»
+          registra más y, si no caben en las personas de la reserva, las suma (hasta el cupo de la cabaña). */}
+      {(companions.length > 0 || onAddGuests) && (
         <div className="flex flex-col gap-2">
-          <h3 className="text-[12px] font-medium text-ink-muted">{`Acompañantes · ${companions.length} de ${cap}`}</h3>
-          <ul className="flex flex-col gap-1.5">
+          <h3 className="text-[12px] font-medium text-ink-muted">
+            {`Personas que vienen con ${g.fullName.split(" ")[0]}${companions.length ? ` · ${companions.length}` : ""}`}
+          </h3>
+          {!companions.length && (
+            <p className="rounded-[14px] bg-panel px-3 py-2.5 text-[13px] text-ink-muted">Aún no hay nadie registrado además del titular.</p>
+          )}
+          <ul className="flex flex-col gap-1.5 empty:hidden">
             {companions.map((c, i) => (
               <li key={i} className="flex items-center gap-3 rounded-[14px] bg-panel px-3 py-2">
                 <span
@@ -719,20 +755,20 @@ function GuestCard({ r, client, onEdit, onAddCompanion }: { r: Reservation; clie
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-semibold text-ink">{c.fullName}</span>
                   <span className="block truncate text-[12.5px] text-ink-muted">
-                    {[`${c.docType} ${c.docNumber}`, c.phone, c.email, c.city].filter(Boolean).join(" · ")}
+                    {[c.docNumber ? `${c.docType} ${c.docNumber}` : "Sin documento", c.phone, c.email, c.city].filter(Boolean).join(" · ")}
                   </span>
                 </span>
               </li>
             ))}
           </ul>
-          {companions.length < cap && (
+          {onAddGuests && (
             <button
               type="button"
-              onClick={onAddCompanion}
+              onClick={onAddGuests}
               className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] border border-dashed border-line-strong px-3 py-2 text-[13.5px] font-semibold text-ink transition-colors hover:bg-panel"
             >
-              <PlusIcon size={14} />
-              {companions.length ? "Agregar otro acompañante" : "Agregar acompañante"}
+              <UserPlusIcon size={14} />
+              {companions.length ? "Agregar otra persona" : "Agregar personas"}
             </button>
           )}
         </div>
@@ -761,6 +797,9 @@ function GuestEditor({
 }) {
   const { data, reload, toast, onAuthError, ask } = useAdmin();
   const [g, setG] = useState<Guest>({ ...r.guest, docNumber: r.guest.docType === "SD" ? "" : r.guest.docNumber });
+  // Nombre y apellidos por separado: se reparten del nombre guardado y, al guardar, se vuelven a unir.
+  const [name, setName] = useState<NameParts>(() => nameParts({ fullName: r.guest.fullName }));
+  const fullName = joinName(name);
   // Personas de la reserva (o de todas las cabañas del grupo): el titular y hasta ese total menos uno acompañantes.
   const people = groupOf(data.reservations, r).reduce((sum, x) => sum + x.adults + x.children, 0);
   const [companions, setCompanions] = useState<Companion[]>(() => {
@@ -771,7 +810,11 @@ function GuestEditor({
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const local: Record<string, string> = { ...validateGuest(g), ...validateCompanions(companions, people) };
+  const local: Record<string, string> = {
+    ...validateGuest({ ...g, fullName }),
+    ...nameErrors(name),
+    ...validateCompanions(companions, people),
+  };
   const err = (k: string) => server[k] || (tried ? local[k] : "") || undefined;
   const set = (p: Partial<Guest>) => {
     setG((x) => ({ ...x, ...p }));
@@ -784,7 +827,8 @@ function GuestEditor({
     if (busy || Object.keys(local).length) return;
     setBusy(true);
     try {
-      const res = await api.admin.action({ code: r.code, action: "guest", guest: g, companions });
+      const guest = { ...g, fullName };
+      const res = await api.admin.action({ code: r.code, action: "guest", guest, companions });
       if (res.status === 401 || res.status === 403) return onAuthError();
       if (res.status !== 200) {
         const fields = (res.data as { fields?: Record<string, string> } | null)?.fields;
@@ -833,68 +877,97 @@ function GuestEditor({
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Nombre completo del titular" error={err("fullName")} className="col-span-2">
-              {(p) => (
-                <input
-                  {...p}
-                  value={g.fullName}
-                  maxLength={120}
-                  autoComplete="off"
-                  onChange={(e) => set({ fullName: e.target.value })}
-                  className={adminInput}
-                />
-              )}
-            </Field>
-            <Field label="Tipo de documento" error={err("docType")} className="col-span-2 sm:col-span-1">
-              {(p) => <Combobox id={p.id} value={g.docType} onChange={(v) => set({ docType: v as DocType })} searchable={false} options={DOC_TYPES} />}
-            </Field>
-            <Field
-              label="Número"
-              error={g.docType === "SD" ? undefined : err("docNumber")}
-              hint={g.docType === "SD" ? "Sin documento: se usa el celular." : "Si lo cambias, la reserva pasa al cliente con ese documento."}
-              className="col-span-2 sm:col-span-1"
+            {/* El titular, en la misma tarjeta que los acompañantes: nombre, contacto y documento. */}
+            <PersonCard
+              legend="Titular de la reserva"
+              tone="blue"
+              badge={initials(name) || "1"}
+              title={fullName || "Titular"}
+              subtitle={["Titular", docLabel(g)].join(" · ")}
             >
-              {(p) => (
-                <input
-                  {...p}
-                  value={g.docType === "SD" ? "" : g.docNumber}
-                  disabled={g.docType === "SD"}
-                  maxLength={15}
-                  autoComplete="off"
-                  onChange={(e) => set({ docNumber: e.target.value })}
-                  className={`${adminInput} disabled:opacity-50`}
-                />
-              )}
-            </Field>
-            <Field label="Celular" error={err("phone")} className="col-span-2 sm:col-span-1">
-              {(p) => (
-                <input
-                  {...p}
-                  type="tel"
-                  value={g.phone}
-                  maxLength={20}
-                  autoComplete="off"
-                  onChange={(e) => set({ phone: e.target.value })}
-                  className={adminInput}
-                />
-              )}
-            </Field>
-            <Field label="Ciudad" error={err("city")} className="col-span-2 sm:col-span-1">
-              {(p) => <input {...p} value={g.city} maxLength={60} autoComplete="off" onChange={(e) => set({ city: e.target.value })} className={adminInput} />}
-            </Field>
-            <Field label="Correo (opcional)" error={err("email")} className="col-span-2">
-              {(p) => (
-                <input
-                  {...p}
-                  type="email"
-                  value={g.email}
-                  maxLength={160}
-                  autoComplete="off"
-                  onChange={(e) => set({ email: e.target.value })}
-                  className={adminInput}
-                />
-              )}
-            </Field>
+              <NameGrid
+                parts={name}
+                onChange={(key, value) => {
+                  setName((x) => ({ ...x, [key]: value }));
+                  setServer({});
+                  setError("");
+                }}
+                err={(key) => err(key) ?? (key === "firstName" ? err("fullName") : undefined)}
+              />
+              <CardSection grid>
+                <Field label="Celular" error={err("phone")}>
+                  {(p) => (
+                    <input
+                      {...p}
+                      type="tel"
+                      inputMode="tel"
+                      value={g.phone}
+                      placeholder={PLACEHOLDER.phone}
+                      maxLength={20}
+                      autoComplete="off"
+                      onChange={(e) => set({ phone: e.target.value })}
+                      className={adminInput}
+                    />
+                  )}
+                </Field>
+                <Field label={<Optional>Ciudad</Optional>} error={err("city")}>
+                  {(p) => (
+                    <input
+                      {...p}
+                      value={g.city}
+                      placeholder={PLACEHOLDER.city}
+                      maxLength={60}
+                      autoComplete="off"
+                      onChange={(e) => set({ city: e.target.value })}
+                      className={adminInput}
+                    />
+                  )}
+                </Field>
+                <Field label={<Optional>Correo</Optional>} error={err("email")} className="min-[420px]:col-span-2">
+                  {(p) => (
+                    <input
+                      {...p}
+                      type="email"
+                      inputMode="email"
+                      value={g.email}
+                      placeholder={PLACEHOLDER.email}
+                      maxLength={160}
+                      autoComplete="off"
+                      onChange={(e) => set({ email: e.target.value })}
+                      className={adminInput}
+                    />
+                  )}
+                </Field>
+              </CardSection>
+              <CardSection>
+                <fieldset className="flex min-w-0 flex-col gap-1.5">
+                  <legend className="mb-1.5 text-[13px] font-semibold text-ink">Tipo de documento</legend>
+                  <Segmented label="Tipo de documento del titular" size="sm" value={g.docType} onChange={(v) => set({ docType: v })} options={EDIT_DOCS} />
+                  {err("docType") && <FieldError>{err("docType")!}</FieldError>}
+                </fieldset>
+                <Field
+                  label="Número de documento"
+                  error={g.docType === "SD" ? undefined : err("docNumber")}
+                  hint={
+                    g.docType === "SD" ? "Sin documento: el cliente se agrupa por su celular." : "Si lo cambias, la reserva pasa al cliente con ese documento."
+                  }
+                >
+                  {(p) => (
+                    <input
+                      {...p}
+                      value={g.docType === "SD" ? "" : g.docNumber}
+                      placeholder={docPlaceholder(g.docType)}
+                      disabled={g.docType === "SD"}
+                      inputMode={g.docType === "Pasaporte" ? "text" : "numeric"}
+                      maxLength={15}
+                      autoComplete="off"
+                      onChange={(e) => set({ docNumber: e.target.value.replace(/[^A-Za-z0-9]/g, "") })}
+                      className={`${adminInput} tabular-nums disabled:opacity-50`}
+                    />
+                  )}
+                </Field>
+              </CardSection>
+            </PersonCard>
             <CompanionFields
               list={companions}
               onChange={(l) => {
@@ -1051,6 +1124,7 @@ export function useReservationActions(r: Reservation) {
   const [paying, setPaying] = useState<string | null>(null); // título del diálogo de pago abierto
   const [moving, setMoving] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
+  const [addingGuests, setAddingGuests] = useState(false);
   const cabin = cabinLabel(r.cabinTypeId, r.unit);
   const group = groupOf(data.reservations, r);
   const inGroup = group.length > 1;
@@ -1129,9 +1203,22 @@ export function useReservationActions(r: Reservation) {
     danger: false,
     run: () => setAdjusting(true),
   };
-  if (r.status === "checked_in") actions.push(move, adjust);
+  // Agregar personas (con sus datos): hasta el cupo de la cabaña (en un grupo, de todas sus cabañas), contando al titular.
+  const capacity = data.cabinTypes.find((c) => c.id === r.cabinTypeId)?.maxPersonas ?? 0;
+  const groupPeople = group.filter((x) => x.code !== r.code && x.status !== "cancelled").reduce((sum, x) => sum + x.adults + x.children, 0);
+  const full = 1 + (r.companions?.length ?? 0) >= capacity + groupPeople;
+  const addGuests: Action = {
+    id: "add_guests",
+    label: "Agregar personas",
+    hint: priceFromChannel(r) ? "Nombre de quienes vienen; lo adicional se cobra en la finca" : "Nombre de quienes vienen con el titular",
+    primary: false,
+    danger: false,
+    disabled: full ? `La cabaña está llena: admite hasta ${plural(capacity, "persona", "personas")}` : undefined,
+    run: () => setAddingGuests(true),
+  };
+  if (r.status === "checked_in") actions.push(move, addGuests, adjust);
   if (["pending_deposit", "confirmed", "rescheduled"].includes(r.status)) {
-    actions.push(move, adjust);
+    actions.push(move, addGuests, adjust);
     actions.push(
       act("Cambiar fechas", "reschedule", {
         hint: "Valida la disponibilidad y recalcula el valor",
@@ -1172,6 +1259,7 @@ export function useReservationActions(r: Reservation) {
       <ModalPresence>{paying && <PaymentDialog r={m} group={inGroup} title={paying} onClose={() => setPaying(null)} />}</ModalPresence>
       <ModalPresence>{moving && <MoveCabinDialog r={r} onClose={() => setMoving(false)} />}</ModalPresence>
       <ModalPresence>{adjusting && <AdjustReservationDialog r={r} onClose={() => setAdjusting(false)} />}</ModalPresence>
+      <ModalPresence>{addingGuests && <AddGuestsDialog r={r} onClose={() => setAddingGuests(false)} />}</ModalPresence>
     </>
   );
   return { actions, whatsapp, earlyDue, dialog };
@@ -1397,6 +1485,9 @@ function PaymentSummary({ r, payments }: { r: Reservation; payments: PaymentReco
           r.balancePaidAt ? "ok" : due || r.status === "confirmed" || r.status === "rescheduled" ? "wait" : "muted",
         )}
       </ul>
+      {q.onSite ? (
+        <p className="-mt-2 text-[12px] text-ink-muted">{`Incluye ${cop(q.onSite)} de cobro en la finca por personas agregadas. Valor de ${r.channel || "el canal"}: ${cop(channelTotal(q))}.`}</p>
+      ) : null}
       {q.seasonNights ? (
         <p className="-mt-2 text-[12px] text-ink-muted">{`Incluye ${plural(q.seasonNights, "noche", "noches")} con tarifa de temporada.`}</p>
       ) : null}

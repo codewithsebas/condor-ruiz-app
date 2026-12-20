@@ -545,6 +545,60 @@ describe("editar personas y valor sin conexión", () => {
   });
 });
 
+describe("agregar personas sin conexión", () => {
+  const person = (fullName: string, docNumber: string) => ({ fullName, docType: "CC" as const, docNumber, phone: "", email: "", city: "" });
+
+  it("registra a quien ya estaba contado sin cobro, y suma persona y cobro si no cabe", async () => {
+    const { engine } = await start(fakeServer(), false);
+    const before = engine.data.reservations[0];
+    await engine.mutate("reservation.action", {
+      code: "ECR-AAAAA",
+      action: "add_guests",
+      adults: 2,
+      children: 0,
+      extra: 0,
+      companions: [person("Ana Pérez", "1234567")],
+    });
+    let r = engine.data.reservations[0];
+    expect([r.adults, r.quote.total, r.companions?.length]).toEqual([2, before.quote.total, 1]);
+    const res = await engine.mutate("reservation.action", {
+      code: "ECR-AAAAA",
+      action: "add_guests",
+      adults: 3,
+      children: 0,
+      extra: 200,
+      companions: [person("Luis Gómez", "7654321")],
+    });
+    expect(res.queued).toBe(true);
+    r = engine.data.reservations[0];
+    expect([r.adults, r.quote.total, r.companions?.length, r.checkIn, r.unit]).toEqual([3, before.quote.total + 200, 2, "2099-02-01", 1]);
+    expect(r.notes.at(-1)?.text).toContain("Luis Gómez");
+  });
+
+  it("no deja pasar del cupo ni guardar un documento no válido", async () => {
+    const { engine } = await start(fakeServer(), false);
+    const over = await engine.mutate("reservation.action", {
+      code: "ECR-AAAAA",
+      action: "add_guests",
+      adults: 4,
+      children: 1,
+      extra: 0,
+      companions: [person("Ana Pérez", "1234567")],
+    });
+    expect(over.status).toBe(422);
+    const noDoc = await engine.mutate("reservation.action", {
+      code: "ECR-AAAAA",
+      action: "add_guests",
+      adults: 2,
+      children: 0,
+      extra: 0,
+      companions: [person("Ana Pérez", "12")],
+    });
+    expect(noDoc.status).toBe(422);
+    expect(engine.data.reservations[0].companions ?? []).toHaveLength(0);
+  });
+});
+
 describe("importar", () => {
   it("las filas que el servidor rechaza quedan a la vista, no se pierden", async () => {
     const srv = fakeServer();

@@ -30,6 +30,7 @@ import {
   withAddons,
   TRANSITIONS,
   type Occupancy,
+  seasonsClash,
 } from "@/lib/booking";
 import { addDays, dateOf, isISO, nightsBetween, todayISO } from "@/lib/format";
 import { uuid } from "@/lib/offline/config";
@@ -881,8 +882,8 @@ function seasonErrors(p: SeasonInput, d: AdminData) {
     if (bad) fields.dayRates = bad;
   }
   if (!fields.dates && p.activa) {
-    const hit = d.seasons.find((s) => s.id !== p.id && s.activa && s.cabinTypeId === p.cabinTypeId && s.from <= p.to && s.to >= p.from);
-    if (hit) fields.dates = `Se cruza con la temporada activa "${hit.nombre}" de la misma cabaña.`;
+    const hit = d.seasons.find((s) => s.id !== p.id && s.activa && s.cabinTypeId === p.cabinTypeId && seasonsClash(s, p));
+    if (hit) fields.dates = `Se cruza a medias con la temporada activa "${hit.nombre}" de la misma cabaña. Puede ir completa dentro de ella o fuera.`;
   }
   return Object.keys(fields).length ? fieldErr(fields) : null;
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  seasonFor,
+  seasonsClash,
   adjustedQuote,
   suggestedTotal,
   clashingReservations,
@@ -297,5 +299,31 @@ describe("números de unidad", () => {
     expect(invalidUnitLabels(["2", ""], 2)).toMatch(/2 está repetido/);
     expect(invalidUnitLabels(["<b>"], 1)).toMatch(/6 letras/);
     expect(invalidUnitLabels(["1234567"], 1)).toMatch(/6 letras/);
+  });
+});
+
+describe("temporadas anidadas", () => {
+  const year = season({ id: "y", nombre: "Año 2027", from: "2027-01-01", to: "2027-12-31", precioPareja: 260_000, dayRates: [] });
+  const dec = season({ id: "d", nombre: "Diciembre alta", from: "2027-12-15", to: "2027-12-31", precioPareja: 400_000, dayRates: [] });
+  const t = { id: "doble", precioPareja: 200_000, personaAdicional: 50_000, preciosPersonas: {}, dayRates: [] };
+
+  it("una temporada puede ir dentro de otra; a medias o con las mismas fechas, no", () => {
+    expect(seasonsClash(year, dec)).toBe(false);
+    expect(seasonsClash(dec, year)).toBe(false);
+    expect(seasonsClash(year, { from: "2027-12-20", to: "2028-01-05" })).toBe(true);
+    expect(seasonsClash(dec, { from: "2027-12-15", to: "2027-12-31" })).toBe(true);
+    expect(seasonsClash(dec, { from: "2028-01-01", to: "2028-01-05" })).toBe(false);
+  });
+
+  it("en las noches compartidas manda la más corta; fuera de ella, la larga; fuera de ambas, la base", () => {
+    expect(seasonFor([year, dec], "doble", "2027-12-20")?.id).toBe("d");
+    expect(seasonFor([dec, year], "doble", "2027-06-10")?.id).toBe("y");
+    expect(seasonFor([year, dec], "doble", "2026-12-31")).toBeNull();
+    const q = computeQuote(t, "2027-12-13", "2027-12-17", 2, [year, dec]);
+    expect(q.base).toBe(260_000 * 2 + 400_000 * 2);
+  });
+
+  it("una temporada pausada no manda", () => {
+    expect(seasonFor([year, { ...dec, activa: false }], "doble", "2027-12-20")?.id).toBe("y");
   });
 });

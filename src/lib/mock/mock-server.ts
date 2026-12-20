@@ -33,6 +33,7 @@ import {
   pickAddons,
   withAddons,
   adjustedQuote,
+  seasonsClash,
 } from "@/lib/booking";
 import { config } from "@/lib/config";
 import { can, canManageRole, isAdminRole, type Permission } from "@/lib/permissions";
@@ -1543,8 +1544,9 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     if (method === "DELETE") db.seasons = db.seasons.filter((s) => s.id !== q.id);
     else {
       const b = opts.body as SeasonInput;
-      const clash = b.activa && db.seasons.find((s) => s.id !== b.id && s.activa && s.cabinTypeId === b.cabinTypeId && s.from <= b.to && b.from <= s.to);
-      if (clash) return invalid({ dates: `Se cruza con la temporada activa "${clash.nombre}" de la misma cabaña.` });
+      const clash = b.activa && db.seasons.find((s) => s.id !== b.id && s.activa && s.cabinTypeId === b.cabinTypeId && seasonsClash(s, b));
+      if (clash)
+        return invalid({ dates: `Se cruza a medias con la temporada activa "${clash.nombre}" de la misma cabaña. Puede ir completa dentro de ella o fuera.` });
       const bad = invalidDayRates(b.dayRates ?? [], b.from, b.to);
       if (bad) return invalid({ dayRates: bad });
       const badTiers = invalidPersonRates(b.preciosPersonas);

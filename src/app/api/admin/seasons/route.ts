@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import type { NextRequest } from "next/server";
-import { cleanDayRates, cleanPersonRates, invalidDayRates, invalidPersonRates } from "@/lib/booking";
+import { cleanDayRates, cleanPersonRates, invalidDayRates, invalidPersonRates, seasonsClash } from "@/lib/booking";
 import { isISO, nightsBetween } from "@/lib/format";
 import { type Db, isExclusionViolation, loadSeasons } from "@/lib/server/db";
 import { baseVersionOf, fail, json, readJson, requireAdmin, staleOrMissing, syncRoute } from "@/lib/server/http";
@@ -46,13 +46,21 @@ async function clean(sb: Db, b: SeasonInput | null) {
   };
 }
 
-// Nombre de la temporada activa que se cruza, para explicar el rechazo.
+// Nombre de la temporada activa que se cruza a medias (o tiene las mismas fechas), para explicar el rechazo. Una que va
+// por completo dentro de otra sí se permite: en esas noches manda la más corta (seasonFor, lib/booking.ts).
 async function overlapping(sb: Db, b: SeasonInput) {
-  let q = sb.from("rate_seasons").select("nombre").eq("cabin_type_id", b.cabinTypeId).eq("activa", true).lte("from_date", b.to).gte("to_date", b.from).limit(1);
+  let q = sb
+    .from("rate_seasons")
+    .select("nombre, from_date, to_date")
+    .eq("cabin_type_id", b.cabinTypeId)
+    .eq("activa", true)
+    .lte("from_date", b.to)
+    .gte("to_date", b.from);
   if (b.id) q = q.neq("id", b.id);
   const { data } = await q.throwOnError();
-  return data[0]?.nombre ?? "otra temporada";
+  return data.find((s) => seasonsClash({ from: s.from_date, to: s.to_date }, b))?.nombre ?? null;
 }
+const clashText = (nombre: string) => `Se cruza a medias con la temporada activa "${nombre}" de la misma cabaña. Puede ir completa dentro de ella o fuera.`;
 
 const done = async (sb: Db) => {
   revalidatePath("/", "layout");
@@ -66,6 +74,8 @@ async function save(req: NextRequest, mode: "create" | "update") {
   if ((mode === "update" || b?.id !== undefined) && !UUID.test(String(b?.id))) return fail(400, "INVALID_ID");
   const v = await clean(sb, b);
   if (v.errors) return fail(422, "VALIDATION_ERROR", { fields: v.errors });
+  const hit = b!.activa ? await overlapping(sb, b!) : null;
+  if (hit) return fail(422, "VALIDATION_ERROR", { fields: { dates: clashText(hit) } });
   try {
     if (mode === "create")
       await sb
@@ -80,8 +90,7 @@ async function save(req: NextRequest, mode: "create" | "update") {
       if (!data.length) return staleOrMissing(sb, "rate_seasons", "id", b!.id!, base);
     }
   } catch (e) {
-    if (isExclusionViolation(e))
-      return fail(422, "VALIDATION_ERROR", { fields: { dates: `Se cruza con la temporada activa "${await overlapping(sb, b!)}" de la misma cabaña.` } });
+    if (isExclusionViolation(e)) return fail(422, "VALIDATION_ERROR", { fields: { dates: clashText((await overlapping(sb, b!)) ?? "otra temporada") } });
     throw e;
   }
   return done(sb);

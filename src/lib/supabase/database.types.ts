@@ -505,6 +505,7 @@ export type Database = {
           calendar_id: string
           check_in: string
           check_out: string
+          closure: boolean
           echo: boolean
           external_uid: string
           first_seen_at: string
@@ -520,6 +521,7 @@ export type Database = {
           calendar_id: string
           check_in: string
           check_out: string
+          closure?: boolean
           echo?: boolean
           external_uid: string
           first_seen_at?: string
@@ -534,6 +536,7 @@ export type Database = {
           calendar_id?: string
           check_in?: string
           check_out?: string
+          closure?: boolean
           echo?: boolean
           external_uid?: string
           first_seen_at?: string

@@ -252,6 +252,8 @@ export const api = {
       // Depende de lo que Booking tenga ahora: siempre con conexión.
       completeStay: (b: ChannelStayCompletion) =>
         onlineOnly(() => request<Reservation | ValidationError | ApiError>("POST", "/admin/channels/complete", { body: b })),
+      setClosure: (b: { stayId: string; closure: boolean }) =>
+        onlineOnly(() => request<ChannelStay | ApiError>("PATCH", "/admin/channels/closure", { body: b })),
     },
     // La contraseña nunca entra en la cola: cambiarla exige conexión.
     profile: (b: ProfileInput) => {

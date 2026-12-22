@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { BanIcon, BathIcon, BookingIcon, PlusIcon } from "@/components/ui/icons";
-import { CHANNEL_NAME, channelStayIdOf, computeQuote, isChannelBlock, isFromBooking, nightlyRate } from "@/lib/booking";
+import { channelStayIdOf, computeQuote, isChannelBlock, isClosureBlock, isFromBooking, nightlyRate } from "@/lib/booking";
 import { addDays, cop, fmtDate, fmtFullDate, nightsBetween, parseISO, plural, statusOf } from "@/lib/format";
 import type { CabinType } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
 import { Popover, useTip } from "@/components/ui/floating";
+import { type BlockDraft, editBlockDraft, newBlockDraft } from "@/components/admin/block-editor";
 import { type NewReservationDraft } from "@/components/admin/new-reservation";
 import { bathroomIssues } from "@/components/admin/bathrooms";
 import { paths } from "@/components/admin/routes";
-import { Button, buttonClass } from "@/components/admin/ui";
+import { Button } from "@/components/admin/ui";
 import {
   BlockTip,
   CalendarLegend,
@@ -37,6 +38,7 @@ type TimelineProps = {
   width: number;
   onDay: (d: string) => void;
   onNew: (d: NewReservationDraft) => void;
+  onBlock: (d: BlockDraft) => void; // crear o editar un bloqueo
   onStay: (id: string) => void; // noche de Booking: completar los datos del huésped
   onOpen: (code: string) => void;
   footer?: boolean; // leyenda y ayuda al pie (la primera quincena del mes no la lleva)
@@ -48,7 +50,7 @@ type Line = { kind: "group"; cabin: CabinType; units: Unit[] } | { kind: "unit";
 // para vender por WhatsApp); debajo, una fila por unidad con sus reservas, bloqueos y noches de Booking. Se ven siempre
 // todas las unidades, también las que no tienen nada en el periodo.
 // Arrastrar sobre noches libres de una unidad (con el mouse) abre «Nueva reserva» con esa cabaña y esas fechas.
-export function Timeline({ days, rows, today, width, onDay, onNew, onStay, onOpen, footer = true, className = "" }: TimelineProps) {
+export function Timeline({ days, rows, today, width, onDay, onNew, onBlock, onStay, onOpen, footer = true, className = "" }: TimelineProps) {
   const { data, cabinLabel } = useAdmin();
   const calBlocks = useCalBlocks();
   const tip = useTip();
@@ -324,30 +326,30 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onStay, onOpe
                   );
                 })}
 
-                {/* Bloqueos (días completos) y noches de Booking (como las reservas: de la tarde de llegada a la mañana de salida) */}
+                {/* Bloqueos y noches de Booking, como las reservas: de la tarde del primer día a la mañana siguiente a la última noche */}
                 {calBlocks
                   .filter((b) => blocks(b, u) && b.from <= to && b.to >= from)
                   .map((b) => {
-                    const stay = isChannelBlock(b);
-                    const shift = stay ? 1 : 0; // media jornada
+                    const fromBooking = isChannelBlock(b);
+                    const stay = fromBooking && !isClosureBlock(b); // un cierre del extranet se ve como un bloqueo
                     // Si sigue antes o después del periodo visible, ese lado queda recto y sin margen (como las reservas).
-                    // En una estadía, `to` es la última noche: si cae el último día visible, la salida ya queda por fuera.
-                    const cut = { l: b.from < from, r: stay ? b.to >= to : b.to > to };
-                    const start = cut.l ? 2 : 2 + idx(b.from) * 2 + shift;
-                    const end = cut.r ? 2 + n * 2 : 2 + (idx(b.to) + 1) * 2 + shift;
+                    // `to` es la última noche: si cae el último día visible, la salida ya queda por fuera.
+                    const cut = { l: b.from < from, r: b.to >= to };
+                    const start = cut.l ? 2 : 3 + idx(b.from) * 2;
+                    const end = cut.r ? 2 + n * 2 : 3 + (idx(b.to) + 1) * 2;
                     return (
                       <Link
                         key={b.id}
                         href={blockHref(b)}
                         onClick={
-                          stay
+                          fromBooking
                             ? (e) => {
                                 e.preventDefault();
                                 onStay(channelStayIdOf(b));
                               }
-                            : undefined
+                            : openInModal(onBlock, editBlockDraft(b))
                         }
-                        aria-label={`${stay ? CHANNEL_NAME : `Bloqueo ${b.reason}`}, ${fmtDate(b.from)} a ${fmtDate(stay ? addDays(b.to, 1) : b.to)}`}
+                        aria-label={`${fromBooking ? b.reason : `Bloqueo ${b.reason}`}, ${fmtDate(b.from)} a ${fmtDate(stay ? addDays(b.to, 1) : b.to)}`}
                         {...tip(() => <BlockTip b={b} cabin={cabinLabel(b.cabinTypeId, b.unit)} />)}
                         className={`@container relative z-1 my-auto flex h-[30px] min-w-0 items-center gap-1.5 overflow-hidden ${stay ? "" : "px-2.5"} text-left text-[12px] font-semibold text-ink-muted transition-[filter,box-shadow] duration-150 hover:shadow-panel hover:brightness-95 ${
                           cut.l ? "rounded-l-none" : "ml-0.5 rounded-l-full"
@@ -364,7 +366,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onStay, onOpe
                         ) : (
                           <>
                             <BanIcon size={13} className="hidden flex-none @min-[48px]:block" />
-                            <span className="truncate">{b.reason}</span>
+                            <span className="truncate">{fromBooking ? "Cerrada" : b.reason}</span>
                           </>
                         )}
                       </Link>
@@ -495,13 +497,17 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onStay, onOpe
               >
                 Nueva reserva desde este día
               </Button>
-              <Link
-                href={paths.bloqueos({ nuevo: 1, cabana: cell.u.cabin.id, unidad: cell.u.unit, fecha: cell.d })}
-                className={buttonClass("secondary", "md", "justify-start")}
+              <Button
+                icon={<BanIcon size={15} />}
+                className="justify-start"
+                onClick={() => {
+                  const c = cell;
+                  setCell(null);
+                  onBlock(newBlockDraft(c.u.cabin.id, c.u.unit, c.d));
+                }}
               >
-                <BanIcon size={15} />
                 Bloquear desde este día
-              </Link>
+              </Button>
               <Button
                 variant="ghost"
                 className="justify-start"

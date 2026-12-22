@@ -169,6 +169,7 @@ export function channelStayOf(s: Tables<"channel_stays">): ChannelStay {
     firstSeenAt: s.first_seen_at,
     removedAt: s.removed_at,
     reservationCode: s.reservation_code,
+    closure: s.closure,
   };
 }
 

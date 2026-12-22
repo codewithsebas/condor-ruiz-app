@@ -864,10 +864,15 @@ export const CHANNEL_ID = "booking:";
 // (las noches que Booking cerró porque ya estaban ocupadas en el panel).
 // Nombre con el que el calendario muestra lo que llega de Booking.
 export const CHANNEL_NAME = "Reserva Booking";
+export const CLOSURE_NAME = "Cerrada en Booking";
 
 // ¿Se creó completando una noche de Booking? Solo esas guardan el canal «Booking.com». Las importadas por correo de Ayenda
 // quedaron con «Booking» aunque no todas vengan de ahí.
 export const isFromBooking = (r: { source?: string; channel?: string }) => r.source === "import" && r.channel === "Booking.com";
+
+// Cierre hecho en el extranet: el que marcó el equipo o el de más de 30 noches (una estadía normal no las pasa). El iCal no
+// distingue un cierre de una reserva.
+export const isBookingClosure = (s: ChannelStay) => s.closure || nightsBetween(s.checkIn, s.checkOut) > 30;
 
 export function channelBlocks(stays: ChannelStay[]): Block[] {
   return stays
@@ -878,16 +883,17 @@ export function channelBlocks(stays: ChannelStay[]): Block[] {
       unit: s.unit,
       from: s.checkIn,
       to: addDays(s.checkOut, -1),
-      reason: CHANNEL_NAME,
+      reason: isBookingClosure(s) ? CLOSURE_NAME : CHANNEL_NAME,
       notes: s.summary,
     }));
 }
 export const isChannelBlock = (b: Pick<Block, "id">) => b.id.startsWith(CHANNEL_ID);
+// Noches de Booking que son un cierre: el calendario las pinta como un bloqueo del panel.
+export const isClosureBlock = (b: Pick<Block, "id" | "reason">) => isChannelBlock(b) && b.reason === CLOSURE_NAME;
 export const channelStayIdOf = (b: Pick<Block, "id">) => b.id.slice(CHANNEL_ID.length);
 
-// Estadía de Booking que aún no tiene los datos del huésped. Los cierres largos del extranet no cuentan (el iCal no los
-// distingue de una reserva): una estadía normal no pasa de 30 noches.
-export const isBookingStay = (s: ChannelStay) => !s.removedAt && !s.echo && !s.reservationCode && nightsBetween(s.checkIn, s.checkOut) <= 30;
+// Estadía de Booking que aún no tiene los datos del huésped. Los cierres del extranet no cuentan.
+export const isBookingStay = (s: ChannelStay) => !s.removedAt && !s.echo && !s.reservationCode && !isBookingClosure(s);
 export const staysWithoutData = (stays: ChannelStay[], today: string) =>
   stays.filter((s) => isBookingStay(s) && s.checkOut > addDays(today, -30)).sort((a, b) => a.checkIn.localeCompare(b.checkIn));
 

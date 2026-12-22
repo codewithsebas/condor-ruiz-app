@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildIcs, parseIcs } from "@/lib/server/ical";
-import { busyBlocks, channelBlocks, staysWithoutData } from "@/lib/booking";
+import { CLOSURE_NAME, busyBlocks, channelBlocks, isClosureBlock, staysWithoutData } from "@/lib/booking";
 import type { ChannelStay } from "@/lib/types";
 
 // Con la misma forma que el calendario que exporta Booking (ical.booking.com/v1/export), con UID repetido como lo manda.
@@ -35,6 +35,12 @@ describe("calendario de Booking", () => {
     ]);
   });
 
+  it("un UID repetido con otras fechas es otra estadía; el repetido exacto se quita", () => {
+    const same = BOOKING.replace("270ef876564f03f7d99874210c87b9f6", "c20c889fd33e6c741b3bc650061b4ea8");
+    expect(parseIcs(same)).toHaveLength(2);
+    expect(parseIcs(BOOKING.replace("END:VCALENDAR", BOOKING.slice(BOOKING.indexOf("BEGIN:VEVENT"))))).toHaveLength(2);
+  });
+
   it("rechaza lo que no es un calendario", () => {
     expect(() => parseIcs("<html>login</html>")).toThrow();
   });
@@ -55,6 +61,7 @@ describe("noches de Booking en la disponibilidad", () => {
     calendarId: "c1",
     cabinTypeId: "doble",
     reservationCode: null,
+    closure: false,
     unit: 1,
     checkIn: "2026-11-06",
     checkOut: "2026-11-08",
@@ -79,6 +86,14 @@ describe("noches de Booking en la disponibilidad", () => {
 
   it("un cierre largo del extranet no se pide completar", () => {
     expect(staysWithoutData([stay({ checkIn: "2026-12-07", checkOut: "2027-01-30" })], "2026-11-06")).toEqual([]);
+  });
+
+  it("marcada como cierre sigue ocupando la cabaña, como bloqueo y sin pedir datos", () => {
+    const [b] = channelBlocks([stay({ closure: true })]);
+    expect(b).toMatchObject({ from: "2026-11-06", to: "2026-11-07", reason: CLOSURE_NAME });
+    expect(isClosureBlock(b)).toBe(true);
+    expect(isClosureBlock(channelBlocks([stay({})])[0])).toBe(false);
+    expect(staysWithoutData([stay({ closure: true })], "2026-11-06")).toEqual([]);
   });
 
   it("se suman a los bloqueos del panel, también con una copia sin conexión antigua", () => {

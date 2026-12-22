@@ -2,27 +2,34 @@
 
 import Link from "next/link";
 import { BanIcon, BookingIcon, ClockIcon, LogoutIcon, PlusIcon } from "@/components/ui/icons";
-import { channelStayIdOf, isChannelBlock, isFromBooking, nightlyRate } from "@/lib/booking";
+import { channelStayIdOf, isChannelBlock, isClosureBlock, isFromBooking, nightlyRate } from "@/lib/booking";
 import { addDays, cop, fmtDate, nightsBetween, plural, statusOf } from "@/lib/format";
 import { pendingOf } from "@/lib/admin-metrics";
 import { fmtTime } from "@/lib/site";
+import type { Block } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
+import { type BlockDraft, editBlockDraft, newBlockDraft } from "@/components/admin/block-editor";
 import { type NewReservationDraft } from "@/components/admin/new-reservation";
 import { paths } from "@/components/admin/routes";
 import { fmtHold } from "@/components/admin/shared";
-import { Button, buttonClass } from "@/components/admin/ui";
+import { Button } from "@/components/admin/ui";
 import { type Unit, barStyle, blockHref, blockStyle, blocks, occupies, openInModal, useCalBlocks } from "@/components/admin/calendar/shared";
+
+// Una noche de Booking que no es un cierre: tarjeta azul, con el texto en blanco.
+const isBlue = (b: Block) => isChannelBlock(b) && !isClosureBlock(b);
 
 export function DayAgenda({
   day,
   rows,
   onNew,
+  onBlock,
   onStay,
   onOpen,
 }: {
   day: string;
   rows: Unit[];
   onNew: (d: NewReservationDraft) => void;
+  onBlock: (d: BlockDraft) => void; // crear o editar un bloqueo
   onStay: (id: string) => void; // noche de Booking: completar los datos del huésped
   onOpen: (code: string) => void;
 }) {
@@ -111,15 +118,15 @@ export function DayAgenda({
                         e.preventDefault();
                         onStay(channelStayIdOf(block));
                       }
-                    : undefined
+                    : openInModal(onBlock, editBlockDraft(block))
                 }
                 className="flex flex-col gap-1 rounded-[16px] p-3 text-left"
                 style={blockStyle(block)}
               >
-                <strong className={`text-[14px] ${isChannelBlock(block) ? "" : "text-ink"}`}>{block.reason}</strong>
-                <span className={`text-[12.5px] ${isChannelBlock(block) ? "opacity-85" : "text-ink-muted"}`}>
+                <strong className={`text-[14px] ${isBlue(block) ? "" : "text-ink"}`}>{block.reason}</strong>
+                <span className={`text-[12.5px] ${isBlue(block) ? "opacity-85" : "text-ink-muted"}`}>
                   {`${fmtDate(block.from)} → ${fmtDate(block.to)}`}
-                  {block.notes ? ` · ${block.notes}` : ""}
+                  {block.notes && !isClosureBlock(block) ? ` · ${block.notes}` : ""}
                 </span>
               </Link>
             ) : (
@@ -135,10 +142,9 @@ export function DayAgenda({
                     >
                       Reservar
                     </Button>
-                    <Link href={paths.bloqueos({ nuevo: 1, cabana: u.cabin.id, unidad: u.unit, fecha: day })} className={buttonClass("ghost", "sm")}>
-                      <BanIcon size={14} />
+                    <Button size="sm" variant="ghost" icon={<BanIcon size={14} />} onClick={() => onBlock(newBlockDraft(u.cabin.id, u.unit, day))}>
                       Bloquear
-                    </Link>
+                    </Button>
                   </span>
                 )}
               </div>

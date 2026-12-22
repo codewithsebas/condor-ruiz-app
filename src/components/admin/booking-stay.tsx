@@ -3,8 +3,8 @@
 // Noches de Booking sin datos del huésped: el iCal solo dice que la cabaña está ocupada. El equipo copia los datos del
 // extranet y la noche se convierte en una reserva del panel (confirmada, sin abono y sin correos).
 import { useState } from "react";
-import { BookingIcon, CheckIcon, CloseIcon, HomeIcon, UsersIcon } from "@/components/ui/icons";
-import { CHANNEL_NAME, joinName, nameErrors, staysWithoutData } from "@/lib/booking";
+import { BanIcon, BookingIcon, CheckIcon, CloseIcon, HomeIcon, UsersIcon } from "@/components/ui/icons";
+import { CHANNEL_NAME, CLOSURE_NAME, joinName, nameErrors, staysWithoutData } from "@/lib/booking";
 import { api, type ValidationError } from "@/lib/client/api";
 import { fmtDate, nightsBetween, plural } from "@/lib/format";
 import type { ChannelStay, Companion, DocType, Reservation } from "@/lib/types";
@@ -32,7 +32,78 @@ const ERRORS: Record<string, string> = {
 
 const SECTION = "col-span-2 flex items-center gap-2 text-[12px] font-bold tracking-[.06em] text-ink-muted uppercase";
 
+// Marcar o quitar «Es un cierre»: el iCal no distingue un cierre de una reserva, lo decide el equipo.
+function useStayClosure(stay: ChannelStay, onDone: () => void) {
+  const { reload, toast, onAuthError } = useAdmin();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function mark(closure: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.admin.channels.setClosure({ stayId: stay.id, closure });
+      if (res.status === 401 || res.status === 403) return onAuthError();
+      if (res.status !== 200) return setError(ERRORS[(res.data as { error?: string } | null)?.error ?? ""] ?? "No se pudo guardar. Inténtalo de nuevo.");
+      await reload();
+      toast(closure ? "Marcada como cierre" : "Vuelve a contar como reserva", "ok");
+      onDone();
+    } catch {
+      setError("Sin conexión con el servidor. Inténtalo de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { mark, busy, error };
+}
+
+// Al abrir unas noches de Booking: si ya se marcaron como cierre, su aviso; si no, el formulario para completar la reserva.
 export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClose: () => void }) {
+  return stay.closure ? <ClosureDialog stay={stay} onClose={onClose} /> : <CompleteStayDialog stay={stay} onClose={onClose} />;
+}
+
+function ClosureDialog({ stay, onClose }: { stay: ChannelStay; onClose: () => void }) {
+  const { cabinLabel } = useAdmin();
+  const { offline } = useBookingSync();
+  const { mark, busy, error } = useStayClosure(stay, onClose);
+  return (
+    <Modal onClose={onClose} labelledBy="bc-title" className="m-auto w-[calc(100%-32px)] max-w-[460px] rounded-[26px] p-5 sm:p-6">
+      <div className="flex flex-col gap-4">
+        <div className="flex items-start gap-3.5">
+          <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-full bg-panel text-ink-muted ring-1 ring-line">
+            <BanIcon size={18} />
+          </span>
+          <div className="min-w-0 flex-1 pt-1">
+            <h2 id="bc-title" className="text-[18px] font-bold tracking-[-0.02em] text-ink">
+              {CLOSURE_NAME}
+            </h2>
+            <p className="text-[13.5px] text-ink-muted">
+              {`${cabinLabel(stay.cabinTypeId, stay.unit)} · ${fmtDate(stay.checkIn)} → ${fmtDate(stay.checkOut)} · ${plural(nightsBetween(stay.checkIn, stay.checkOut), "noche", "noches")}`}
+            </p>
+          </div>
+          <IconButton label="Cerrar" onClick={onClose} className="flex-none">
+            <CloseIcon size={18} />
+          </IconButton>
+        </div>
+        <p className="text-[13.5px] text-ink">
+          La cabaña no se puede reservar esas noches. Para volver a abrirla, quita el cierre en el extranet de Booking: aquí desaparece solo.
+        </p>
+        {offline && <Callout tone="warning">Necesitas conexión para cambiar esto.</Callout>}
+        {error && <FieldError>{error}</FieldError>}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button loading={busy} disabled={offline} icon={<BookingIcon size={14} />} onClick={() => mark(false)}>
+            Es una reserva
+          </Button>
+          <Button variant="primary" onClick={onClose}>
+            Entendido
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function CompleteStayDialog({ stay, onClose }: { stay: ChannelStay; onClose: () => void }) {
   const { data, reload, toast, cabinLabel, onAuthError, openReservation } = useAdmin();
   const { offline } = useBookingSync();
   const type = data.cabinTypes.find((t) => t.id === stay.cabinTypeId);
@@ -59,9 +130,10 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const nights = nightsBetween(stay.checkIn, stay.checkOut);
+  const closure = useStayClosure(stay, onClose);
 
   async function save() {
-    if (busy || offline) return;
+    if (busy || closure.busy || offline) return;
     const names = Object.fromEntries(Object.entries(nameErrors(f)).map(([k, v]) => [`guest.${k}`, v]));
     if (Object.keys(names).length) return setFields(names);
     setBusy(true);
@@ -143,8 +215,8 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
             </IconButton>
           </div>
           <p className="text-[13.5px] text-ink">
-            Copia los datos del extranet de Booking. Quedará confirmada, sin pedir abono y sin correos al huésped. Si esas noches son un cierre y no una
-            reserva, no hagas nada aquí.
+            Copia los datos del extranet de Booking. Quedará confirmada, sin pedir abono y sin correos al huésped. Si cerraste esas noches tú en el extranet,
+            marca «Es un cierre».
           </p>
           <div className="grid grid-cols-1 lg:grid-cols-2">
             <section aria-labelledby="bs-guest" className="grid min-w-0 grid-cols-2 content-start gap-3 pb-4 lg:pr-6 lg:pb-0">
@@ -273,9 +345,12 @@ export function BookingStayDialog({ stay, onClose }: { stay: ChannelStay; onClos
             </section>
           </div>
           {offline && <Callout tone="warning">Necesitas conexión para enlazar con Booking.</Callout>}
-          {error && <FieldError>{error}</FieldError>}
+          {(error || closure.error) && <FieldError>{error || closure.error}</FieldError>}
         </div>
         <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-[color-mix(in_srgb,var(--color-canvas)_70%,var(--color-paper))] px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+          <Button className="sm:mr-auto" loading={closure.busy} disabled={offline || busy} icon={<BanIcon size={14} />} onClick={() => closure.mark(true)}>
+            Es un cierre
+          </Button>
           <Button onClick={onClose}>Cancelar</Button>
           <Button type="submit" variant="primary" loading={busy} disabled={offline} icon={<CheckIcon size={14} />}>
             Guardar reserva

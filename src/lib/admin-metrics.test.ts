@@ -20,6 +20,7 @@ const stay = (extra: Partial<ChannelStay> = {}): ChannelStay => ({
   firstSeenAt: "2029-12-01T00:00:00Z",
   removedAt: null,
   reservationCode: null,
+  closure: false,
   ...extra,
 });
 const res = (checkIn: string, checkOut: string) =>
@@ -55,6 +56,9 @@ describe("ocupación con las noches de Booking", () => {
   });
   it("un cierre de más de 30 noches es un bloqueo: baja las disponibles", () => {
     expect(fin([stay({ checkIn: "2030-01-01", checkOut: "2030-03-01" })])).toMatchObject({ occupied: 0, available: 20 });
+  });
+  it("marcada como cierre es un bloqueo aunque sea corta", () => {
+    expect(fin([stay({ closure: true })])).toMatchObject({ occupied: 0, available: 28 });
   });
   it("respeta el filtro de cabaña", () => {
     expect(fin([stay()], [], "familiar")).toMatchObject({ occupied: 0, available: 10 });

@@ -1,46 +1,26 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
-import {
-  BanIcon,
-  BathIcon,
-  CalendarIcon,
-  CheckIcon,
-  ClockIcon,
-  HomeIcon,
-  MoonIcon,
-  PencilIcon,
-  PlusIcon,
-  TrashIcon,
-  WarningIcon,
-  WrenchIcon,
-} from "@/components/ui/icons";
-import { BLOCK_REASONS, busyBlocks, cabinName, clashingReservations } from "@/lib/booking";
-import { unitMarks } from "@/lib/admin-metrics";
-import { api } from "@/lib/client/api";
+import { useMemo, type ReactNode } from "react";
+import { BanIcon, BathIcon, CalendarIcon, ClockIcon, HomeIcon, MoonIcon, PencilIcon, PlusIcon, TrashIcon, WrenchIcon } from "@/components/ui/icons";
 import { addDays, fmtDate, isISO, nightsBetween, parseISO, plural } from "@/lib/format";
 import { can } from "@/lib/permissions";
-import type { Block, BlockInput } from "@/lib/types";
+import type { Block } from "@/lib/types";
 import { Combobox } from "@/components/ui/combobox";
 import { useAdmin, useParam, useSetParams } from "@/components/admin/context";
 import { MODULES } from "@/components/admin/routes";
-import { DateRangePicker } from "@/components/admin/date-picker";
+import { BLOCK_STRIPES, BlockEditor, type BlockDraft, editBlockDraft, newBlockDraft, useRemoveBlock } from "@/components/admin/block-editor";
 import { BathroomsPanel } from "@/components/admin/bathrooms";
 import { Paginator, usePaged } from "@/components/admin/paginator";
-import { adminInput, norm } from "@/components/admin/shared";
+import { norm } from "@/components/admin/shared";
 import { ListSearch } from "@/components/admin/list-table";
 import { Panel } from "@/components/admin/board";
 import { useTip } from "@/components/ui/floating";
-import { Badge, Button, Callout, EmptyState, Field, FieldError, IconButton, Modal, ModalPresence, Segmented, enter, type Tone } from "@/components/admin/ui";
+import { Badge, Button, EmptyState, IconButton, ModalPresence, Segmented, enter, type Tone } from "@/components/admin/ui";
 import { SyncMark } from "@/components/admin/sync";
 
 type Filter = "vigentes" | "finalizados" | "todos";
 type View = "cabanas" | "banos";
-type Draft = { id?: string; type: string; unit: string; from: string | null; to: string | null; reason: string; notes: string };
-
-const BG =
-  "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-status-block) 32%, white) 0 5px, color-mix(in srgb, var(--color-status-block) 14%, white) 5px 10px)";
 
 function stateOf(b: Block, today: string): { label: string; tone: Tone; order: number } {
   if (b.to < today) return { label: "Finalizado", tone: "neutral", order: 2 };
@@ -50,7 +30,7 @@ function stateOf(b: Block, today: string): { label: string; tone: Tone; order: n
 }
 
 export function BlocksView() {
-  const { data, today, ask, cabinLabel } = useAdmin();
+  const { data, today, cabinLabel } = useAdmin();
   const params = useSearchParams();
   const setParams = useSetParams();
   const [filter, setFilter] = useParam<Filter>("mostrar", "vigentes");
@@ -58,28 +38,23 @@ export function BlocksView() {
   const [q, setQ] = useParam("q", "");
   const [cabinId, setCabinId] = useParam("cabana-lista", "");
   const canDelete = can(data.me.role, "delete");
+  const removeBlock = useRemoveBlock();
+  const remove = (b: Block) => removeBlock(b, close);
 
-  // El editor se abre desde la URL: ?editar=<bloqueo> o ?nuevo=1[&cabana=&unidad=&fecha=] (atajo desde el calendario).
+  // El editor se abre desde la URL: ?editar=<bloqueo> o ?nuevo=1[&cabana=&unidad=&fecha=] (enlace con la cabaña y el día ya elegidos).
   const editId = params.get("editar");
   const isNew = params.has("nuevo");
-  const draftFromUrl = (): Draft | null => {
+  const draftFromUrl = (): BlockDraft | null => {
     if (isNew) {
       const type = params.get("cabana");
       const cabin = data.cabinTypes.find((c) => c.id === type && c.units > 0) ?? data.cabinTypes.find((c) => c.units > 0);
       const unit = Number(params.get("unidad"));
       const date = params.get("fecha");
       const valid = isISO(date) && date >= today;
-      return {
-        type: cabin?.id ?? "",
-        unit: cabin && unit >= 1 && unit <= cabin.units ? String(unit) : "1",
-        from: valid ? date : null,
-        to: valid ? date : null,
-        reason: "Mantenimiento",
-        notes: "",
-      };
+      return newBlockDraft(cabin?.id ?? "", cabin && unit >= 1 && unit <= cabin.units ? unit : 1, valid ? date : null);
     }
     const b = editId ? data.blocks.find((x) => x.id === editId) : null;
-    return b ? { id: b.id, type: b.cabinTypeId, unit: String(b.unit), from: b.from, to: b.to, reason: b.reason, notes: b.notes } : null;
+    return b ? editBlockDraft(b) : null;
   };
   const editing = draftFromUrl();
   const openNew = () => setParams({ nuevo: "1", editar: null });
@@ -108,24 +83,6 @@ export function BlocksView() {
     const z = b.to < next30 ? b.to : next30;
     if (z >= a) nights += nightsBetween(a, z) + 1;
   }
-
-  const remove = (b: Block) =>
-    ask({
-      title: "Eliminar bloqueo",
-      text: `Las fechas de ${cabinLabel(b.cabinTypeId, b.unit)} quedarán disponibles para reservar en el sitio.`,
-      details: [
-        { k: "Fechas", v: `${fmtDate(b.from, true)} → ${fmtDate(b.to, true)}` },
-        { k: "Motivo", v: b.notes ? `${b.reason} · ${b.notes}` : b.reason },
-      ],
-      okLabel: "Eliminar bloqueo",
-      danger: true,
-      done: "Bloqueo eliminado",
-      run: async () => {
-        const r = await api.admin.deleteBlock(b.id);
-        if (r.status < 400) close();
-        return r;
-      },
-    });
 
   const units = data.cabinTypes.reduce((n, c) => n + c.units, 0);
   const share = units ? Math.round((nights / (units * 30)) * 100) : 0;
@@ -281,7 +238,7 @@ export function BlocksView() {
                       >
                         <span className="flex items-start justify-between gap-2">
                           <span className="flex min-w-0 items-center gap-2.5">
-                            <span aria-hidden="true" className="size-9 flex-none rounded-full ring-1 ring-line" style={{ background: BG }} />
+                            <span aria-hidden="true" className="size-9 flex-none rounded-full ring-1 ring-line" style={{ background: BLOCK_STRIPES }} />
                             <span className="min-w-0">
                               <span className="flex items-center gap-2 truncate text-[14.5px] font-semibold text-ink">
                                 {cabinLabel(b.cabinTypeId, b.unit)}
@@ -359,16 +316,7 @@ export function BlocksView() {
         </>
       )}
 
-      <ModalPresence>
-        {editing && (
-          <BlockEditor
-            key={editing.id ?? `nuevo-${params.toString()}`}
-            initial={editing}
-            onClose={close}
-            onDelete={editing.id && canDelete ? () => remove(data.blocks.find((b) => b.id === editing.id)!) : undefined}
-          />
-        )}
-      </ModalPresence>
+      <ModalPresence>{editing && <BlockEditor key={editing.id ?? `nuevo-${params.toString()}`} initial={editing} onClose={close} />}</ModalPresence>
     </>
   );
 }
@@ -422,6 +370,7 @@ function Tile({ order, icon, label, value, hint, meter }: { order: number; icon:
 /* ───────────── Línea de tiempo ───────────── */
 
 const SPAN = 30;
+const HALF_DAY = 50 / SPAN; // media jornada, en % del ancho
 
 // Los próximos 30 días por cabaña: cada bloqueo es una barra rayada; un clic la abre para editarla.
 function Timeline({ onEdit }: { onEdit: (b: Block) => void }) {
@@ -465,8 +414,9 @@ function Timeline({ onEdit }: { onEdit: (b: Block) => void }) {
                         <span className="truncate text-[12.5px] font-medium text-ink">{r.label}</span>
                         <div className="relative h-8 rounded-full bg-panel ring-1 ring-line ring-inset">
                           {own.map((b) => {
-                            const left = pos(b.from);
-                            const right = pos(addDays(b.to, 1));
+                            // De la tarde del primer día a la mañana siguiente al último, como en el calendario.
+                            const left = b.from < today ? 0 : pos(b.from) + HALF_DAY;
+                            const right = Math.min(100, pos(addDays(b.to, 1)) + HALF_DAY);
                             return (
                               <button
                                 key={b.id}
@@ -479,7 +429,7 @@ function Timeline({ onEdit }: { onEdit: (b: Block) => void }) {
                                   </span>
                                 ))}
                                 className="absolute inset-y-1 flex items-center overflow-hidden rounded-full px-2.5 text-[11px] font-semibold whitespace-nowrap text-ink ring-1 ring-ink/15 transition-[filter] hover:brightness-95"
-                                style={{ left: `${left}%`, width: `calc(${right - left}% - 2px)`, background: BG }}
+                                style={{ left: `${left}%`, width: `calc(${right - left}% - 2px)`, background: BLOCK_STRIPES }}
                               >
                                 {right - left > 12 ? b.reason : ""}
                               </button>
@@ -497,202 +447,5 @@ function Timeline({ onEdit }: { onEdit: (b: Block) => void }) {
         </div>
       </div>
     </Panel>
-  );
-}
-
-/* ───────────── Crear / editar ───────────── */
-
-function BlockEditor({ initial, onClose, onDelete }: { initial: Draft; onClose: () => void; onDelete?: () => void }) {
-  const { data, setData, toast, today, cabinLabel, onAuthError } = useAdmin();
-  const [d, setD] = useState<Draft>(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [tried, setTried] = useState(false);
-  const cabin = data.cabinTypes.find((c) => c.id === d.type);
-  const units = cabin?.units ?? 0;
-  const unitList = d.unit === "all" ? Array.from({ length: units }, (_, i) => i + 1) : [Number(d.unit)];
-  const set = (p: Partial<Draft>) => {
-    setD((x) => ({ ...x, ...p }));
-    setError("");
-  };
-
-  // Choques en vivo: reservas activas y otros bloqueos en las unidades y fechas elegidas.
-  const clashes = d.from && d.to ? unitList.flatMap((u) => clashingReservations(data.reservations, d.type, u, d.from!, d.to!)) : [];
-  const overlaps =
-    d.from && d.to
-      ? busyBlocks(data).filter((b) => b.id !== d.id && b.cabinTypeId === d.type && unitList.includes(b.unit) && b.from <= d.to! && d.from! <= b.to)
-      : [];
-  const marks = useMemo(
-    () => unitMarks(data.reservations, busyBlocks(data), d.type, d.unit === "all" ? "all" : Number(d.unit), today, addDays(today, 400), d.id),
-    [data, d.type, d.unit, today, d.id],
-  );
-
-  const errs = {
-    dates: !d.from || !d.to ? "Elige el primer y el último día del bloqueo." : "",
-    notes: d.reason === "Otro" && !d.notes.trim() ? "Describe el motivo." : d.notes.length > 500 ? "Máximo 500 caracteres." : "",
-  };
-  const blocked = !!(errs.dates || errs.notes || clashes.length || overlaps.length);
-
-  async function save() {
-    setTried(true);
-    if (blocked || busy) return;
-    setBusy(true);
-    const body: BlockInput = {
-      cabinTypeId: d.type,
-      unit: d.unit === "all" ? "all" : Number(d.unit),
-      from: d.from!,
-      to: d.to!,
-      reason: d.reason,
-      notes: d.notes.trim(),
-    };
-    try {
-      const r = d.id ? await api.admin.updateBlock({ ...body, id: d.id }) : await api.admin.addBlock(body);
-      if (r.status === 401 || r.status === 403) return onAuthError();
-      if (r.status !== 200 || !Array.isArray(r.data)) {
-        const err = r.data as unknown as { error?: string; conflicts?: string[] } | null;
-        setError(
-          err?.error === "RESERVATION_CONFLICT"
-            ? `Hay reservas activas en esas fechas (${err.conflicts?.join(", ")}). Reprográmalas o elige otras fechas.`
-            : err?.error === "BLOCK_OVERLAP"
-              ? "Ya existe un bloqueo que se cruza con estas fechas."
-              : "No se pudo guardar el bloqueo. Inténtalo de nuevo.",
-        );
-        return;
-      }
-      const blocks = r.data;
-      setData((x) => ({ ...x, blocks }));
-      toast(d.id ? "Bloqueo actualizado" : unitList.length > 1 ? `Fechas bloqueadas en ${plural(unitList.length, "unidad", "unidades")}` : "Fechas bloqueadas");
-      onClose();
-    } catch {
-      setError("Error de conexión. Inténtalo de nuevo.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const days = d.from && d.to ? nightsBetween(d.from, d.to) + 1 : 0;
-  const cabins = data.cabinTypes.filter((c) => c.units > 0);
-
-  return (
-    <Modal onClose={onClose} labelledBy="bk-title" initialFocus="#bk-dates" className="m-auto w-[calc(100%-32px)] max-w-[540px] rounded-[26px] p-0">
-      <div className="flex flex-col gap-4 p-5 sm:p-6">
-        <div className="flex items-start gap-3.5">
-          <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-full text-ink" style={{ background: BG }}>
-            <BanIcon size={18} />
-          </span>
-          <div className="pt-1">
-            <h2 id="bk-title" className="text-[18px] font-bold tracking-[-0.02em] text-ink">
-              {d.id ? "Editar bloqueo" : "Nuevo bloqueo"}
-            </h2>
-            <p className="text-[13.5px] text-ink-muted">Las fechas bloqueadas no se pueden reservar en el sitio.</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Cabaña" className="col-span-2 sm:col-span-1">
-            {(p) => (
-              <Combobox
-                id={p.id}
-                value={d.type}
-                onChange={(v) => set({ type: v, unit: "1" })}
-                options={cabins.map((c) => ({ value: c.id, label: c.nombre, description: plural(c.units, "unidad", "unidades") }))}
-              />
-            )}
-          </Field>
-          <Field label="Unidad" className="col-span-2 sm:col-span-1">
-            {(p) => (
-              <Combobox
-                id={p.id}
-                value={d.unit}
-                onChange={(v) => set({ unit: v })}
-                options={[
-                  ...Array.from({ length: units }, (_, i) => ({ value: String(i + 1), label: cabinName(cabin, i + 1) })),
-                  ...(!d.id && units > 1 ? [{ value: "all", label: "Todas las unidades", description: "Cierra este tipo de cabaña completo" }] : []),
-                ]}
-              />
-            )}
-          </Field>
-          <Field
-            label="Fechas (el último día queda incluido)"
-            className="col-span-2"
-            error={tried ? errs.dates : undefined}
-            hint="Los días marcados ya tienen una reserva (punto) o un bloqueo (rayado)."
-          >
-            {(p) => (
-              <DateRangePicker
-                id="bk-dates"
-                describedBy={p["aria-describedby"]}
-                invalid={!!p["aria-invalid"]}
-                mode="days"
-                from={d.from}
-                to={d.to}
-                min={d.id ? undefined : today}
-                marks={marks}
-                legend
-                onChange={(from, to) => set({ from, to })}
-              />
-            )}
-          </Field>
-        </div>
-
-        <fieldset className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-1.5 text-[13px] font-semibold text-ink">Motivo</legend>
-          <Segmented label="Motivo" value={d.reason} onChange={(v) => set({ reason: v })} options={BLOCK_REASONS.map((r) => ({ value: r, label: r }))} />
-        </fieldset>
-        <Field
-          label={d.reason === "Otro" ? "Descripción" : "Descripción (opcional)"}
-          error={tried ? errs.notes : undefined}
-          hint="Solo la ve el equipo. Ej. pintura del baño, visita familiar."
-        >
-          {(p) => (
-            <textarea {...p} rows={2} maxLength={500} value={d.notes} onChange={(e) => set({ notes: e.target.value })} className={`${adminInput} resize-y`} />
-          )}
-        </Field>
-
-        {d.from &&
-          d.to &&
-          (clashes.length || overlaps.length ? (
-            <Callout tone="error" role="alert">
-              {clashes.length > 0 && (
-                <p>
-                  <strong>Choca con {plural(clashes.length, "reserva activa", "reservas activas")}:</strong>{" "}
-                  {clashes.map((c) => `${c.code} (${fmtDate(c.checkIn)} → ${fmtDate(c.checkOut)})`).join(", ")}. Reprográmala o elige otras fechas.
-                </p>
-              )}
-              {overlaps.length > 0 && (
-                <p>
-                  Se cruza con otro bloqueo ({overlaps.map((b) => `${cabinLabel(b.cabinTypeId, b.unit)}: ${fmtDate(b.from)} → ${fmtDate(b.to)}`).join(", ")}).
-                </p>
-              )}
-            </Callout>
-          ) : (
-            <Callout tone="success">
-              <span className="font-semibold">Sin conflictos.</span> Se bloquearán {plural(days, "día", "días")} en{" "}
-              {d.unit === "all" ? `todas las unidades de ${cabin?.nombre}` : cabinLabel(d.type, Number(d.unit))}, del {fmtDate(d.from, true)} al{" "}
-              {fmtDate(d.to, true)}.
-            </Callout>
-          ))}
-        {error && <FieldError>{error}</FieldError>}
-      </div>
-      <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-[color-mix(in_srgb,var(--color-canvas)_70%,var(--color-paper))] px-5 py-3.5 sm:flex-row sm:items-center sm:px-6">
-        {onDelete && (
-          <Button variant="danger-ghost" icon={<TrashIcon size={14} />} onClick={onDelete} className="sm:mr-auto">
-            Eliminar
-          </Button>
-        )}
-        <Button onClick={onClose} className="sm:ml-auto">
-          Cancelar
-        </Button>
-        <Button
-          variant="primary"
-          loading={busy}
-          disabled={tried && blocked}
-          icon={blocked && tried ? <WarningIcon size={14} /> : <CheckIcon size={14} />}
-          onClick={save}
-        >
-          {d.id ? "Guardar cambios" : "Bloquear fechas"}
-        </Button>
-      </div>
-    </Modal>
   );
 }

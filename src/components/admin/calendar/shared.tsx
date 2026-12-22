@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MONTHS, WD, WD_FULL, WD_MIN, addDays, cop, fmtDate, nightsBetween, parseISO, plural, statusOf } from "@/lib/format";
-import { CHANNEL_NAME, cabinName, channelBlocks, isChannelBlock, isFromBooking } from "@/lib/booking";
+import { CHANNEL_NAME, cabinName, channelBlocks, isChannelBlock, isClosureBlock, isFromBooking } from "@/lib/booking";
 import { BookingIcon } from "@/components/ui/icons";
 import { pendingOf } from "@/lib/admin-metrics";
 import type { Block, CabinType, Reservation } from "@/lib/types";
@@ -62,7 +62,7 @@ export const BOOKING_STYLE: CSSProperties = {
   background: BOOKING_BG,
   color: BOOKING_INK,
 };
-export const blockStyle = (b?: Block): CSSProperties => (b && isChannelBlock(b) ? BOOKING_STYLE : { background: BLOCK_BG });
+export const blockStyle = (b?: Block): CSSProperties => (b && isChannelBlock(b) && !isClosureBlock(b) ? BOOKING_STYLE : { background: BLOCK_BG });
 export const blockHref = (b: Block) => (isChannelBlock(b) ? paths.booking : paths.bloqueos({ editar: b.id }));
 
 // Bloqueos del panel y noches de Booking.com juntos: el calendario los dibuja igual (Booking con su color y sin editar).
@@ -94,12 +94,14 @@ export function barStyle(r: Pick<Reservation, "status">): CSSProperties {
   return { background: c };
 }
 
-// Clic en una reserva del calendario: se abre en un modal. Con Ctrl, ⌘ o la rueda, el enlace abre la página, como siempre.
-export const openInModal = (onOpen: (code: string) => void, code: string) => (e: MouseEvent) => {
-  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-  e.preventDefault();
-  onOpen(code);
-};
+// Clic en una reserva o un bloqueo del calendario: se abre en un modal. Con Ctrl, ⌘ o la rueda, el enlace abre la página, como siempre.
+export const openInModal =
+  <T,>(onOpen: (item: T) => void, item: T) =>
+  (e: MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onOpen(item);
+  };
 
 export const initialsOf = (name: string) =>
   name
@@ -221,7 +223,14 @@ export function ReservationTip({ r, cabin }: { r: Reservation; cabin: string }) 
 export function BlockTip({ b, cabin }: { b: Block; cabin: string }) {
   return (
     <div className="flex flex-col gap-1">
-      {isChannelBlock(b) ? (
+      {isClosureBlock(b) ? (
+        <>
+          <strong className="text-[13px]">{b.reason}</strong>
+          <span className="text-paper/85">{cabin}</span>
+          <span>{`${fmtDate(b.from)} → ${fmtDate(b.to)} · ${plural(nightsBetween(b.from, b.to) + 1, "día", "días")}`}</span>
+          <span className="mt-0.5 border-t border-paper/15 pt-1.5 text-paper/60">Se abre en el extranet de Booking</span>
+        </>
+      ) : isChannelBlock(b) ? (
         <>
           <strong className="flex items-center gap-1.5 text-[13px]">
             <BookingIcon size={16} className="flex-none" />

@@ -7,6 +7,7 @@ import { BLOCKING_STATUSES, channelStayIdOf, isBookingStay, isChannelBlock } fro
 import { MONTHS, MS, addDays, fmtDate, fmtFullDate, isISO, monthStart, parseISO, plural } from "@/lib/format";
 import { Combobox } from "@/components/ui/combobox";
 import { useAdmin, useParam } from "@/components/admin/context";
+import { type BlockDraft, BlockEditor } from "@/components/admin/block-editor";
 import { BookingStayDialog } from "@/components/admin/booking-stay";
 import { NewReservationDialog, type NewReservationDraft } from "@/components/admin/new-reservation";
 import { ReservationModal } from "@/components/admin/reservation-detail";
@@ -44,6 +45,9 @@ export function CalendarView() {
   // Reserva abierta en el modal (?reserva=CODIGO): se conserva al recargar y se puede compartir.
   const [openCode, setOpenCode] = useParam("reserva", "");
   const [draft, setDraft] = useState<NewReservationDraft | null>(null);
+  // Bloqueo que se crea o se edita sin salir del calendario; si otra persona lo elimina entretanto, el modal se cierra.
+  const [blockDraft, setBlockDraft] = useState<BlockDraft | null>(null);
+  const blockOpen = blockDraft && (!blockDraft.id || data.blocks.some((b) => b.id === blockDraft.id)) ? blockDraft : null;
   const [stayId, setStayId] = useState<string | null>(null);
   const stay = (data.channelStays ?? []).find((s) => s.id === stayId);
   const rows = useMemo(() => units(data.cabinTypes, filter), [data.cabinTypes, filter]);
@@ -248,7 +252,7 @@ export function CalendarView() {
             {!width ? (
               <CalendarGridSkeleton />
             ) : view === "dia" ? (
-              <DayAgenda day={anchor} rows={rows} onNew={setDraft} onStay={setStayId} onOpen={setOpenCode} />
+              <DayAgenda day={anchor} rows={rows} onNew={setDraft} onBlock={setBlockDraft} onStay={setStayId} onOpen={setOpenCode} />
             ) : monthGrid ? (
               <div
                 className="touch-pan-y"
@@ -269,16 +273,37 @@ export function CalendarView() {
                 active={half}
                 onActive={setHalf}
                 render={(part) => (
-                  <Timeline days={part} rows={rows} today={today} width={width} onDay={showDay} onNew={setDraft} onStay={setStayId} onOpen={setOpenCode} />
+                  <Timeline
+                    days={part}
+                    rows={rows}
+                    today={today}
+                    width={width}
+                    onDay={showDay}
+                    onNew={setDraft}
+                    onBlock={setBlockDraft}
+                    onStay={setStayId}
+                    onOpen={setOpenCode}
+                  />
                 )}
               />
             ) : (
-              <Timeline days={days} rows={rows} today={today} width={width} onDay={showDay} onNew={setDraft} onStay={setStayId} onOpen={setOpenCode} />
+              <Timeline
+                days={days}
+                rows={rows}
+                today={today}
+                width={width}
+                onDay={showDay}
+                onNew={setDraft}
+                onBlock={setBlockDraft}
+                onStay={setStayId}
+                onOpen={setOpenCode}
+              />
             )}
           </div>
         </>
       )}
       <ModalPresence>{draft && <NewReservationDialog draft={draft} onClose={() => setDraft(null)} />}</ModalPresence>
+      <ModalPresence>{blockOpen && <BlockEditor key={blockOpen.id ?? "nuevo"} initial={blockOpen} onClose={() => setBlockDraft(null)} />}</ModalPresence>
       <ModalPresence>{stay && <BookingStayDialog stay={stay} onClose={() => setStayId(null)} />}</ModalPresence>
       <ModalPresence>{openCode && <ReservationModal key={openCode} code={openCode} onClose={() => setOpenCode("")} />}</ModalPresence>
     </div>

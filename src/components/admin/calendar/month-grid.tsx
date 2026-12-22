@@ -2,7 +2,7 @@
 
 import { LoginIcon } from "@/components/ui/icons";
 import { addDays, fmtDate, parseISO, plural, statusOf } from "@/lib/format";
-import { CHANNEL_NAME, isChannelBlock } from "@/lib/booking";
+import { isChannelBlock, isClosureBlock } from "@/lib/booking";
 import { useAdmin } from "@/components/admin/context";
 import { useTip } from "@/components/ui/floating";
 import {
@@ -68,7 +68,7 @@ export function MonthGrid({ month, rows, today, onPick }: { month: string; rows:
                         ? `${s.r.guest.fullName} (${statusOf(s.r.status).label})`
                         : s.kind === "block"
                           ? isChannelBlock(s.b)
-                            ? CHANNEL_NAME
+                            ? s.b.reason
                             : `Bloqueada · ${s.b.reason}`
                           : "Libre"}
                     </span>
@@ -107,7 +107,7 @@ export function MonthGrid({ month, rows, today, onPick }: { month: string; rows:
                             ? { background: `repeating-linear-gradient(90deg, ${barColor(s.r.status)} 0 4px, transparent 4px 6px)` }
                             : { background: barColor(s.r.status) }
                           : s.kind === "block"
-                            ? isChannelBlock(s.b)
+                            ? isChannelBlock(s.b) && !isClosureBlock(s.b)
                               ? { background: BOOKING_BG }
                               : { background: "repeating-linear-gradient(135deg, var(--color-status-block) 0 3px, transparent 3px 5px)" }
                             : { background: "color-mix(in srgb, var(--color-ink) 7%, transparent)" }

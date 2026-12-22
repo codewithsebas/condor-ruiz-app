@@ -100,6 +100,7 @@ const FIELD: Record<string, string> = {
   text: "Texto",
   import_url: "Enlace de Booking",
   reservation_code: "Reserva",
+  closure: "Cierre",
   review_note: "Nota de revisión",
   deposit_pct: "Abono (%)",
 };
@@ -117,6 +118,8 @@ function verbOf(e: ActivityEntry): { text: string; tone: Tone; icon: typeof Plus
   if (e.entity === "channel_calendars" && e.changes && "import_url" in e.changes && to("import_url") === null)
     return { text: "Desconectó", tone: "warning", icon: TrashIcon };
   if (e.entity === "channel_stays" && to("reservation_code")) return { text: "Completó", tone: "success", icon: PencilIcon };
+  if (e.entity === "channel_stays" && typeof to("closure") === "boolean")
+    return { text: to("closure") ? "Marcó como cierre" : "Quitó el cierre", tone: "info", icon: PencilIcon };
   if (to("activa") === false || to("active") === false) return { text: "Desactivó", tone: "warning", icon: PencilIcon };
   if (to("activa") === true || to("active") === true) return { text: "Activó", tone: "success", icon: PencilIcon };
   return { text: "Editó", tone: "info", icon: PencilIcon };

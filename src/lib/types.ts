@@ -430,6 +430,7 @@ export type ChannelStay = {
   firstSeenAt: string;
   removedAt: string | null;
   reservationCode: string | null; // ya tiene los datos del huésped: es esa reserva la que ocupa la cabaña
+  closure: boolean; // el equipo la marcó como cierre del extranet, no como reserva
 };
 
 // Datos del huésped copiados del extranet para convertir una noche de Booking en una reserva del panel.

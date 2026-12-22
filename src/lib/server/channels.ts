@@ -1,5 +1,6 @@
 import "server-only";
 import { BLOCKING_STATUSES } from "@/lib/booking";
+import { knownStays, LONG_CLOSURE, splitKnown } from "@/lib/channel-split";
 import { config } from "@/lib/config";
 import { addDays, fmtDate, nightsBetween, todayISO } from "@/lib/format";
 import { buildIcs, parseIcs, type IcsEvent } from "@/lib/server/ical";
@@ -104,9 +105,6 @@ async function claim(sb: Db, cal: CalendarRow, minAgeMs: number) {
   return data.length > 0;
 }
 
-// Booking a veces repite el UID en eventos con fechas distintas: la clave de cada fecha es el UID con sus noches.
-const keyOf = (e: IcsEvent) => `${e.uid}|${e.checkIn}|${e.checkOut}`.slice(0, 600);
-
 // Lo ocupado en el panel en esa cabaña (reservas activas y bloqueos) entre first y last (exclusivo), con su última edición.
 async function panelBusy(sb: Db, cal: CalendarRow, first: string, last: string) {
   const [{ data: rs }, { data: bs }] = await Promise.all([
@@ -137,11 +135,38 @@ async function panelBusy(sb: Db, cal: CalendarRow, first: string, last: string) 
 // Guarda las fechas de Booking de la cabaña. Lo nuevo se marca como eco si todas sus noches ya estaban ocupadas en el
 // panel antes de que Booking descargara el enlace del panel (Booking las cerró por eso); si no, ocupa la cabaña y, si cae
 // sobre una reserva del panel, se avisa de una posible sobreventa. Lo que ya no viene y aún no termina se canceló.
+// Las reservas seguidas que Booking manda unidas se comparan por separado (lib/channel-split).
 async function applyStays(sb: Db, cal: CalendarRow, events: IcsEvent[], label: string, result: ChannelSyncResult) {
   const today = todayISO();
   const { data: existing } = await sb.from("channel_stays").select("*").eq("calendar_id", cal.id).throwOnError();
   const byKey = new Map<string, StayRow>(existing.map((s) => [s.external_uid, s]));
-  const incoming = new Map(events.map((e) => [keyOf(e), e]));
+  const active = existing.filter((s) => !s.removed_at);
+  const incoming = splitKnown(
+    events,
+    knownStays(
+      existing.map((s) => ({
+        key: s.external_uid,
+        checkIn: s.check_in,
+        checkOut: s.check_out,
+        firstSeenAt: s.first_seen_at,
+        removedAt: s.removed_at,
+        fixed: !!s.reservation_code || s.closure,
+      })),
+    ),
+    today,
+  );
+  // Un cierre largo del extranet cuyo final corre cada día es el mismo cierre: se actualiza en lugar de dejar una fila por día.
+  for (const [k, e] of incoming) {
+    if (byKey.has(k) || nightsBetween(e.checkIn, e.checkOut) <= LONG_CLOSURE) continue;
+    const row = active.find(
+      (s) => !incoming.has(s.external_uid) && !s.reservation_code && s.check_in === e.checkIn && nightsBetween(s.check_in, s.check_out) > LONG_CLOSURE,
+    );
+    if (!row) continue;
+    await sb.from("channel_stays").update({ external_uid: k, check_out: e.checkOut }).eq("id", row.id).throwOnError();
+    byKey.delete(row.external_uid);
+    Object.assign(row, { external_uid: k, check_out: e.checkOut });
+    byKey.set(k, row);
+  }
 
   const fresh = [...incoming].filter(([k]) => {
     const prev = byKey.get(k);

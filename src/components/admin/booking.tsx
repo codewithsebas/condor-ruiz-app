@@ -4,7 +4,7 @@
 // exportación de Booking (sus noches ocupan la cabaña) y Booking importa el del panel. Arriba, cifras de lo que llega de
 // Booking; abajo, los calendarios de cada cabaña (solo administradores).
 import { BookingIcon, CalendarIcon, CloseIcon, UserIcon } from "@/components/ui/icons";
-import { isFromBooking } from "@/lib/booking";
+import { isBookingClosure, isFromBooking } from "@/lib/booking";
 import { addDays, cop, nightsBetween, plural } from "@/lib/format";
 import { useAdmin } from "@/components/admin/context";
 import { useSyncStatus } from "@/components/admin/sync";
@@ -17,9 +17,9 @@ export function BookingView() {
   const { sync, data, today } = useAdmin();
   const offline = useSyncStatus(sync).network === "offline";
 
-  // Estadías que Booking tiene en los calendarios (las que el propio panel le mandó no cuentan).
+  // Estadías que Booking tiene en los calendarios (las que el propio panel le mandó y los cierres no cuentan).
   const stays = data.channelStays.filter((s) => !s.echo);
-  const upcoming = stays.filter((s) => !s.removedAt && s.checkOut > today);
+  const upcoming = stays.filter((s) => !s.removedAt && !isBookingClosure(s) && s.checkOut > today);
   const upcomingNights = upcoming.reduce((n, s) => n + nightsBetween(s.checkIn < today ? today : s.checkIn, s.checkOut), 0);
   const withoutGuest = upcoming.filter((s) => !s.reservationCode);
   const cancelled = stays.filter((s) => s.removedAt && s.removedAt.slice(0, 10) >= addDays(today, -30));

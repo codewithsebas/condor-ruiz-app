@@ -326,17 +326,16 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onBlock, onSt
                   );
                 })}
 
-                {/* Bloqueos y noches de Booking, como las reservas: de la tarde del primer día a la mañana siguiente a la última noche */}
+                {/* Bloqueos y noches de Booking, como las reservas: los cuadros completos de sus noches */}
                 {calBlocks
                   .filter((b) => blocks(b, u) && b.from <= to && b.to >= from)
                   .map((b) => {
                     const fromBooking = isChannelBlock(b);
                     const stay = fromBooking && !isClosureBlock(b); // un cierre del extranet se ve como un bloqueo
                     // Si sigue antes o después del periodo visible, ese lado queda recto y sin margen (como las reservas).
-                    // `to` es la última noche: si cae el último día visible, la salida ya queda por fuera.
-                    const cut = { l: b.from < from, r: b.to >= to };
-                    const start = cut.l ? 2 : 3 + idx(b.from) * 2;
-                    const end = cut.r ? 2 + n * 2 : 3 + (idx(b.to) + 1) * 2;
+                    const cut = { l: b.from < from, r: b.to > to };
+                    const start = cut.l ? 2 : 2 + idx(b.from) * 2;
+                    const end = cut.r ? 2 + n * 2 : 2 + (idx(b.to) + 1) * 2;
                     return (
                       <Link
                         key={b.id}
@@ -398,13 +397,13 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onBlock, onSt
                   );
                 })}
 
-                {/* Reservas: de la tarde de llegada a la mañana de salida */}
+                {/* Reservas: los cuadros completos de sus noches, desde el día de llegada. El día de salida queda libre. */}
                 {visible
                   .filter((r) => occupies(r, u))
                   .map((r) => {
-                    const start = r.checkIn < from ? 2 : 3 + idx(r.checkIn) * 2;
-                    const end = r.checkOut > to ? 2 + n * 2 : 3 + idx(r.checkOut) * 2;
-                    const cut = { l: r.checkIn < from, r: r.checkOut > to };
+                    const cut = { l: r.checkIn < from, r: r.checkOut > addDays(to, 1) };
+                    const start = cut.l ? 2 : 2 + idx(r.checkIn) * 2;
+                    const end = cut.r ? 2 + n * 2 : 2 + idx(r.checkOut) * 2;
                     return (
                       <Link
                         key={r.code}
@@ -413,8 +412,8 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onBlock, onSt
                         onClick={openInModal(onOpen, r.code)}
                         {...tip(() => <ReservationTip r={r} cabin={cabinLabel(r.cabinTypeId, r.unit)} />)}
                         className={`relative my-auto flex h-[30px] min-w-0 items-center overflow-hidden border border-ink px-2.5 ${r.status === "pending_deposit" ? "z-1 border-dashed opacity-75" : "z-2"} text-left text-[13px] leading-none font-bold text-ink transition-[filter,box-shadow,transform] duration-150 hover:z-3 hover:shadow-panel hover:brightness-[.97] motion-safe:hover:-translate-y-px ${
-                          cut.l ? "rounded-l-none border-l-0" : "rounded-l-full"
-                        } ${cut.r ? "rounded-r-none border-r-0" : "rounded-r-full"}`}
+                          cut.l ? "rounded-l-none border-l-0" : "ml-0.5 rounded-l-full"
+                        } ${cut.r ? "rounded-r-none border-r-0" : "mr-0.5 rounded-r-full"}`}
                         style={{ gridRow, gridColumn: `${start} / ${end}`, ...barStyle(r), boxShadow: undefined }}
                       >
                         {/* Nombre y apellidos; si no caben, con puntos suspensivos. El nombre completo está en el tooltip. */}
@@ -438,7 +437,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onBlock, onSt
                       <div
                         aria-hidden="true"
                         className="@container pointer-events-none relative z-4 my-auto flex h-[calc(100%-12px)] min-w-0 items-center justify-center overflow-hidden rounded-[7px] border-2 border-dashed border-focus bg-success-soft/90 px-1.5 text-[11.5px] font-bold text-success"
-                        style={{ gridRow, gridColumn: `${3 + idx(lo) * 2} / ${Math.min(2 + n * 2, 3 + (idx(hi) + 1) * 2)}` }}
+                        style={{ gridRow, gridColumn: `${2 + idx(lo) * 2} / ${2 + (idx(hi) + 1) * 2}` }}
                       >
                         <span className="truncate">
                           {plural(nights, "noche", "noches")}

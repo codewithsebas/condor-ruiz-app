@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { availability } from "@/lib/booking";
-import { inviteOf, linkMessage, linkUrl, otherUnits, validLink } from "@/lib/booking-link";
+import { holdOf, inviteOf, isHoldOf, isLinkHold, linkHeldUntil, linkMessage, linkOfHold, linkUrl, otherUnits, validLink } from "@/lib/booking-link";
 import { checkLink, signLink } from "@/lib/server/booking-link";
 import type { CabinType } from "@/lib/types";
 
@@ -49,5 +49,26 @@ describe("enlace de reserva", () => {
     const text = linkMessage("Mi sitio", "Cabaña 2", LINK, "https://sitio.test/x");
     expect(text).toContain("Cabaña: Cabaña 2");
     expect(text.endsWith("https://sitio.test/x")).toBe(true);
+  });
+  it("lo apartado va hasta la última noche y se reconoce como de su enlace", () => {
+    const hold = holdOf(LINK);
+    expect(hold).toMatchObject({ cabinTypeId: "doble", unit: 2, from: "2030-01-10", to: "2030-01-11" });
+    expect(isLinkHold(hold)).toBe(true);
+    expect(linkOfHold(hold)).toEqual(LINK);
+    expect(isHoldOf(hold, LINK)).toBe(true);
+    // Otra cabaña, otras fechas o un bloqueo normal no son de este enlace.
+    expect(isHoldOf(hold, { ...LINK, unit: 1 })).toBe(false);
+    expect(isHoldOf(hold, { ...LINK, checkOut: "2030-01-13" })).toBe(false);
+    expect(isHoldOf({ ...hold, reason: "Mantenimiento" }, LINK)).toBe(false);
+  });
+  it("aparta 2 horas, y como máximo hasta el final del día de llegada", () => {
+    expect(linkHeldUntil({ from: "2030-01-10", createdAt: "2030-01-02T15:00:00.000Z" })).toBe("2030-01-02T17:00:00.000Z");
+    expect(linkHeldUntil({ from: "2030-01-10", createdAt: "2030-01-11T04:00:00.000Z" })).toBe("2030-01-11T05:00:00.000Z");
+    expect(linkHeldUntil({ from: "2030-01-10" })).toBeNull();
+  });
+  it("el mensaje dice cuánto dura el enlace y cuándo vence", () => {
+    expect(linkMessage("Mi sitio", "Cabaña 2", LINK, "https://sitio.test/x", "mié 9 ene, 3:00 p. m.")).toContain(
+      "este enlace dura 2 horas y vence el mié 9 ene, 3:00 p. m. Completa",
+    );
   });
 });

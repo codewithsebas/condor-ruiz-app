@@ -5,23 +5,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Combobox } from "@/components/ui/combobox";
-import { CheckIcon, ClockIcon, CoffeeIcon, MinusIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/ui/icons";
+import { CheckIcon, ClockIcon, CoffeeIcon, PencilIcon, MinusIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/ui/icons";
 import { api } from "@/lib/client/api";
 import { cop, fmtDate, nightsBetween, plural } from "@/lib/format";
-import {
-  MAX_MEAL_PEOPLE,
-  MAX_MEAL_QTY,
-  MEAL_NOTE,
-  chargeText,
-  cleanMeal,
-  mealDay,
-  mealPerson,
-  mealPicks,
-  mealText,
-  personLabel,
-  pickText,
-  pickTotal,
-} from "@/lib/meals";
+import { MAX_MEAL_PEOPLE, MAX_MEAL_QTY, MEAL_NOTE, cleanMeal, mealDay, mealPerson, mealPicks, mealText, personLabel, pickTotal } from "@/lib/meals";
 import { can } from "@/lib/permissions";
 import { fmtTime } from "@/lib/site";
 import type { Meal, MealItem, MealPick, Reservation } from "@/lib/types";
@@ -378,27 +365,121 @@ function MenuRow({ item, description, who, onQty }: { item: MealItem; descriptio
   );
 }
 
-// En la ficha: personas, hora, lo que pidió cada una y cuánto cobrar.
-export function MealFact({ meal, nights }: { meal: Meal | null | undefined; nights: number }) {
-  if (!meal) return <>No</>;
+// Iniciales de un nombre (primera y última palabra); sin nombre, el número de la persona.
+const initialsFor = (who: string, i: number) => {
+  const words = who.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return String(i + 1);
+  return ((words[0][0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+};
+
+// En la ficha, encima de la estadía: la hora, una tarjeta por huésped con lo que pidió y cuánto cobrar.
+// `onEdit`: abre el registro; sin él la reserva ya no se puede cambiar, y si no tiene desayuno no se muestra nada.
+export function BreakfastCard({ r, onEdit }: { r: Reservation; onEdit?: () => void }) {
+  const meal = r.breakfast;
+  if (!meal && !onEdit) return null;
   const picks = mealPicks(meal);
-  const charge = chargeText(mealDay(meal), nights);
+  const day = meal ? mealDay(meal) : 0;
+  const nights = nightsBetween(r.checkIn, r.checkOut);
   return (
-    <>
-      {mealText(meal)}
-      {picks.length > 0 && (
-        <ul className="mt-1 flex flex-col gap-0.5 text-[13px] font-medium">
-          {picks.map((p, i) => (
-            <li key={i}>
-              <span className="text-ink/65">{`${personLabel(p.who, i)}: `}</span>
-              {pickText(p) || "Sin elegir"}
-              {pickTotal(p) > 0 && <span className="tabular-nums">{` · ${cop(pickTotal(p))}`}</span>}
-              {p.note && <span className="text-ink/65">{` (${p.note})`}</span>}
-            </li>
+    <section aria-labelledby="dt-breakfast" className="@container flex min-w-0 flex-col gap-4 rounded-[22px] bg-paper p-5 ring-1 ring-line ring-inset">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span aria-hidden="true" className="grid size-11 flex-none place-items-center rounded-full bg-ink text-paper">
+            <CoffeeIcon size={20} />
+          </span>
+          <div className="min-w-0">
+            <h2 id="dt-breakfast" className="text-[17px] leading-tight font-semibold tracking-[-0.015em] text-ink">
+              Desayuno
+            </h2>
+            <p className="mt-0.5 text-[13px] text-ink-muted">
+              {meal ? `${plural(meal.people, "persona", "personas")}${nights > 1 ? " · todos los días de la estadía" : ""}` : "Aún no se ha registrado"}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {meal && (
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-panel px-3.5 text-[15px] font-semibold text-ink tabular-nums ring-1 ring-line ring-inset">
+              <ClockIcon size={15} className="text-ink-muted" />
+              <span className="sr-only">Hora: </span>
+              {fmtTime(meal.time)}
+            </span>
+          )}
+          {onEdit && (
+            <Button
+              size="sm"
+              variant={meal ? "secondary" : "primary"}
+              aria-label={meal ? "Editar el desayuno" : undefined}
+              icon={meal ? <PencilIcon size={14} /> : <PlusIcon size={14} />}
+              onClick={onEdit}
+              className="h-9!"
+            >
+              {meal ? "Editar" : "Registrar desayuno"}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {meal && !picks.length && <p className="rounded-[16px] bg-panel px-4 py-3 text-[13.5px] text-ink-muted">Falta elegir qué quiere cada persona.</p>}
+      {meal && picks.length > 0 && (
+        <ul className={`grid grid-cols-1 gap-3 ${meal.people > 1 ? "@xl:grid-cols-2" : ""}`}>
+          {Array.from({ length: meal.people }, (_, i) => (
+            <GuestMeal key={i} index={i} who={picks[i]?.who || mealPerson(r, i)} pick={picks[i] ?? EMPTY} />
           ))}
         </ul>
       )}
-      {charge && <span className="mt-1 block text-[13px] text-success tabular-nums">{`Por cobrar aparte: ${charge}`}</span>}
-    </>
+
+      {day > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[16px] bg-success-soft px-4 py-3 text-success">
+          <div>
+            <p className="text-[13.5px] font-semibold">Por cobrar aparte</p>
+            {nights > 1 && <p className="text-[12.5px] tabular-nums">{`${cop(day)} por día × ${plural(nights, "noche", "noches")}`}</p>}
+          </div>
+          <p className="text-[20px] font-bold tracking-[-0.02em] tabular-nums">{cop(day * nights)}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Un huésped: quién es, cada cosa que pidió con su cantidad y su precio, su nota y lo suyo por día.
+function GuestMeal({ index, who, pick }: { index: number; who: string; pick: MealPick }) {
+  const total = pickTotal(pick);
+  return (
+    <li className="flex min-w-0 flex-col gap-3 rounded-[18px] bg-panel p-4 ring-1 ring-line ring-inset">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="grid size-9 flex-none place-items-center rounded-full bg-paper text-[12.5px] font-bold text-ink ring-1 ring-line">
+          {initialsFor(who, index)}
+        </span>
+        <p className="min-w-0 flex-1 text-[14.5px] leading-snug font-semibold break-words text-ink">{personLabel(who, index)}</p>
+      </div>
+      {pick.items.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {pick.items.map((x) => (
+            <li key={keyOf(x)} className="flex items-baseline gap-2.5 text-[14px]">
+              <span className="min-w-7 flex-none rounded-full bg-ink/8 px-1.5 text-center text-[12.5px] leading-[1.6] font-bold text-ink tabular-nums">
+                {x.qty}
+                <span className="sr-only"> de</span>
+              </span>
+              <span className="min-w-0 flex-1 font-medium break-words text-ink">{x.name}</span>
+              <span className="flex-none text-[13px] text-ink-muted tabular-nums">{x.price ? cop(x.price * x.qty) : "Sin costo"}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[13.5px] text-ink-muted">Sin elegir</p>
+      )}
+      {pick.note && (
+        <p className="rounded-[12px] bg-warning-soft px-3 py-2 text-[13px] leading-snug break-words text-warning">
+          <span className="font-semibold">Nota: </span>
+          {pick.note}
+        </p>
+      )}
+      {total > 0 && (
+        <p className="mt-auto flex items-baseline justify-between gap-3 border-t border-line pt-2.5 text-[13px] text-ink-muted">
+          Por día
+          <span className="text-[15px] font-bold text-ink tabular-nums">{cop(total)}</span>
+        </p>
+      )}
+    </li>
   );
 }

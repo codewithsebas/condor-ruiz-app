@@ -38,7 +38,7 @@ import {
   checkAddGuests,
   quoteWithAddedGuests,
 } from "@/lib/booking";
-import { inviteOf, linkUrl, otherUnits, validLink } from "@/lib/booking-link";
+import { type BookingLink, holdOf, inviteOf, isHoldOf, isLinkHold, linkHeldUntil, linkUrl, otherUnits, validLink } from "@/lib/booking-link";
 import { config } from "@/lib/config";
 import { can, canManageRole, isAdminRole, type Permission } from "@/lib/permissions";
 import { MOCK_DB_KEY } from "@/lib/mock/keys";
@@ -439,8 +439,15 @@ const webOcc = (db: Db, from: string, to: string) => {
 };
 
 // Cabañas de una reserva nueva con varias: cada una toma su unidad y la siguiente del mismo tipo ya no la ve.
-function allocateUnits(db: Db, cabins: { cabinTypeId: string; unit?: number | null }[], ci: string, co: string, web = false): number[] | null {
-  const o = web && !cabins[0].unit ? webOcc(db, ci, co) : occ(db); // con un enlace del equipo, también las que no se ofrecen en la web
+function allocateUnits(
+  db: Db,
+  cabins: { cabinTypeId: string; unit?: number | null }[],
+  ci: string,
+  co: string,
+  web = false,
+  own?: BookingLink | null,
+): number[] | null {
+  const o = web && !cabins[0].unit ? webOcc(db, ci, co) : occ(db, own); // con un enlace del equipo, también las que no se ofrecen en la web
   const units: number[] = [];
   for (const c of cabins) {
     const n = unitsOf(db)[c.cabinTypeId] ?? 0;
@@ -620,6 +627,12 @@ function expire(db: Db) {
       changed = true;
     }
   });
+  // Como releaseLinkHolds: lo que apartó un enlace que nadie completó.
+  const held = db.blocks.filter((b) => !isLinkHold(b) || Date.parse(linkHeldUntil(b) ?? "") > now);
+  if (held.length < db.blocks.length) {
+    db.blocks = held;
+    changed = true;
+  }
   if (inviteForReviews(db)) changed = true;
   if (changed) save(db);
 }
@@ -733,7 +746,8 @@ function invitationViewOf(db: Db, t: unknown): { inv: (ReviewInvitation & { toke
   };
 }
 
-const occ = (db: Db) => ({
+// `own`: enlace de reserva cuyo apartado no cuenta (es el del propio huésped).
+const occ = (db: Db, own?: BookingLink | null) => ({
   reservations: db.reservations.map((r) => ({
     code: r.code,
     cabinTypeId: r.cabinTypeId,
@@ -742,7 +756,7 @@ const occ = (db: Db) => ({
     checkOut: r.checkOut,
     status: r.status,
   })),
-  blocks: db.blocks,
+  blocks: own ? db.blocks.filter((b) => !isHoldOf(b, own)) : db.blocks,
 });
 
 type MockRequest = { query?: Record<string, string | number | undefined>; body?: unknown; headers?: Record<string, string> };
@@ -898,9 +912,13 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
   if (method === "GET" && path === "/availability") {
     const invite = inviteOf({ get: (k) => q[k] ?? null });
     const web = invite
-      ? { ...occ(db), blocks: [...occ(db).blocks, ...otherUnits(unitsOf(db)[invite.cabinTypeId] ?? 0, invite)] }
+      ? { ...occ(db, invite), blocks: [...occ(db, invite).blocks, ...otherUnits(unitsOf(db)[invite.cabinTypeId] ?? 0, invite)] }
       : webOcc(db, q.checkIn, q.checkOut);
-    return ok(availability(web, activeTypes(db), unitsOf(db), q.checkIn, q.checkOut, (+q.adults || 0) + (+q.children || 0), db.seasons));
+    const hold = invite && db.blocks.find((b) => isHoldOf(b, invite));
+    return ok({
+      ...(hold && { heldUntil: linkHeldUntil(hold) ?? undefined, serverNow: new Date().toISOString() }),
+      ...availability(web, activeTypes(db), unitsOf(db), q.checkIn, q.checkOut, (+q.adults || 0) + (+q.children || 0), db.seasons),
+    });
   }
 
   if (method === "POST" && path === "/reservations") {
@@ -928,8 +946,10 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
       { cabinTypeId: body.cabinTypeId, adults: body.adults, children: body.children, unit: body.more?.length ? null : (body.invite?.unit ?? null) },
       ...(body.more ?? []),
     ];
-    const units = allocateUnits(db, cabins, body.checkIn, body.checkOut, true);
+    const own = cabins[0].unit ? { cabinTypeId: body.cabinTypeId, unit: cabins[0].unit, checkIn: body.checkIn, checkOut: body.checkOut } : null;
+    const units = allocateUnits(db, cabins, body.checkIn, body.checkOut, true, own);
     if (!units) return { status: 409, data: { error: "DATES_UNAVAILABLE" } };
+    if (own) db.blocks = db.blocks.filter((b) => !isHoldOf(b, own));
     const unit = units[0];
     const r: Reservation = {
       ...body,
@@ -1293,11 +1313,19 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
   }
   // Pagos en línea: la firma del enlace la hace el servidor real.
   if (path === "/admin/booking-link") {
-    const link = { cabinTypeId: q.cabinTypeId, unit: Number(q.unit), checkIn: q.checkIn, checkOut: q.checkOut };
+    const p = method === "POST" ? (opts.body as BookingLink) : q;
+    const link = { cabinTypeId: p.cabinTypeId, unit: Number(p.unit), checkIn: p.checkIn, checkOut: p.checkOut };
     if (!validLink(link, todayISO())) return { status: 400, data: { error: "INVALID_BODY" } };
-    if (!unitFree(occ(db), unitsOf(db)[link.cabinTypeId] ?? 0, link.cabinTypeId, link.unit, link.checkIn, link.checkOut))
-      return { status: 409, data: { error: "DATES_UNAVAILABLE" } };
-    return ok({ url: linkUrl(location.origin, { ...link, k: "simulado" }) });
+    let hold = db.blocks.find((b) => isHoldOf(b, link));
+    if (!hold && method !== "POST") return { status: 404, data: { error: "HOLD_NOT_FOUND" } };
+    if (!hold) {
+      if (!unitFree(occ(db), unitsOf(db)[link.cabinTypeId] ?? 0, link.cabinTypeId, link.unit, link.checkIn, link.checkOut))
+        return { status: 409, data: { error: "DATES_UNAVAILABLE" } };
+      hold = { id: crypto.randomUUID(), ...holdOf(link), notes: "", createdAt: new Date().toISOString() };
+      db.blocks = [...db.blocks, hold].sort((a, z) => (a.from < z.from ? -1 : 1));
+      save(db);
+    }
+    return ok({ url: linkUrl(location.origin, { ...link, k: "simulado" }), block: hold });
   }
   if (path === "/admin/pay-link" || path.startsWith("/payments")) return { status: 503, data: { error: "PAYMENTS_DISABLED" } };
   if (path === "/admin/photos" || path === "/admin/cabins/photos" || path === "/admin/profile/photo" || path === "/admin/proofs" || path === "/admin/push")

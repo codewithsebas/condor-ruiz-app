@@ -32,7 +32,7 @@ import {
   phoneDigits,
   validate,
 } from "@/components/booking/wizard/form";
-import { Counter, Field } from "@/components/booking/wizard/fields";
+import { Counter, Field, InviteCard, LinkDeadline } from "@/components/booking/wizard/fields";
 import { clearDraft, readDraft, saveDraft } from "@/components/booking/wizard/draft";
 import { GroupBuilder, groupProblem, rowQuote, suggestRows, sumQuotes, type GroupRow } from "@/components/booking/wizard/group";
 
@@ -121,10 +121,13 @@ function Wizard() {
     let co = resume ? draft.co : params.get("checkOut");
     if (!(isISO(ci) && ci >= t)) ci = null;
     if (!(ci && isISO(co) && co > ci)) co = null;
-    const rawType = resume ? draft.type : params.get("type");
+    // Enlace del equipo en sus propias fechas: la cabaña es la suya y se entra directo a «Tus datos», también al recargar.
+    const invite = inviteOf(params);
+    const invited = !!invite && invite.checkIn === ci && invite.checkOut === co;
+    const rawType = invited ? invite.cabinTypeId : resume ? draft.type : params.get("type");
     const type = rawType && cabins.some((x) => x.id === rawType) ? (rawType as CabinTypeId) : null;
-    const rows = resume && ci && co && draft.rows?.every((r) => cabins.some((x) => x.id === r.type)) ? draft.rows : null;
-    const paso = resume ? (draft.step >= 3 ? "datos" : draft.step === 2 ? "cabana" : null) : params.get("paso");
+    const rows = resume && !invited && ci && co && draft.rows?.every((r) => cabins.some((x) => x.id === r.type)) ? draft.rows : null;
+    const paso = invited ? "datos" : resume ? (draft.step >= 3 ? "datos" : draft.step === 2 ? "cabana" : null) : params.get("paso");
     const pet = params.get("pet") === "1";
     const deco = params.get("deco") === "1";
     const f: Form = draft ? { ...draft.f } : { ...EMPTY_FORM };
@@ -135,18 +138,20 @@ function Wizard() {
       if (pet) f.hasPet = "si";
       if (deco) f.decoRequested = true;
     }
+    // Con el enlace, no más personas de las que caben en su cabaña.
+    const most = (invited && cabins.find((x) => x.id === type)?.max) || MAX_SEARCH_GUESTS;
+    const adults = Math.min(most, Math.max(1, resume ? draft.adults : parseInt(params.get("adults") ?? "") || 2));
+    const children = Math.max(0, resume ? draft.children : parseInt(params.get("children") ?? "") || 0);
     return {
       search,
       ci,
       co,
-      adults: resume
-        ? Math.min(MAX_SEARCH_GUESTS, Math.max(1, draft.adults))
-        : Math.min(MAX_SEARCH_GUESTS, Math.max(1, parseInt(params.get("adults") ?? "") || 2)),
-      children: resume ? Math.max(0, draft.children) : Math.max(0, parseInt(params.get("children") ?? "") || 0),
+      adults,
+      children: invited ? Math.min(children, most - adults) : children,
       type,
       rows,
       f,
-      invite: inviteOf(params),
+      invite,
       view: monthStart(ci || t),
       pick: (ci && !co ? "out" : "in") as "in" | "out",
       paso, // desde la portada: "cabana" (comparar cabañas) o "datos" (seguir con la cabaña elegida)
@@ -186,10 +191,12 @@ function Wizard() {
   const [sumOpen, setSumOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
   // Aviso cuando la disponibilidad cambia en tiempo real y afecta lo que el huésped eligió.
-  const [liveNotice, setLiveNotice] = useState<{ text: string; action?: "cabana" | "fechas" } | null>(null);
+  const [liveNotice, setLiveNotice] = useState<{ text: string; action?: "cabana" | "fechas" | "mia" } | null>(null);
   // Enlace del equipo (una cabaña concreta en unas fechas): deja de valer si cambia de fechas o si esa cabaña se ocupó.
   const [inviteLeft, setInviteLeft] = useState(init.invite);
   const invite = inviteLeft && inviteLeft.checkIn === ci && inviteLeft.checkOut === co ? inviteLeft : null;
+  // Con el enlace, cabaña y fechas ya están puestas: el huésped solo ve «Tus datos» y «Revisar y pagar».
+  const guided = !!invite && !rowsState && type === invite.cabinTypeId;
   // Selección actual para los callbacks asíncronos (respuestas de la API y avisos en tiempo real).
   const sel = useRef({ ci, co, step, type, group: !!rowsState, invited: !!invite });
   useEffect(() => {
@@ -258,8 +265,9 @@ function Wizard() {
             setInviteLeft(null);
             setType(null);
             setLiveNotice({
-              text: "La cabaña de este enlace ya no está libre en esas fechas. Elige otra o cambia las fechas.",
-              action: sel.current.step > 2 ? "cabana" : "fechas",
+              // Lo más común: ya envió sus datos y vuelve a abrir el enlace para pagar.
+              text: "La cabaña de este enlace ya está reservada. Si ya enviaste tus datos, continúa en «Mi reserva»; si no, elige otra cabaña u otras fechas.",
+              action: "mia",
             });
             return;
           }
@@ -481,7 +489,7 @@ function Wizard() {
     },
     specialRequests: f.specialRequests.trim(),
     consents: { policies: f.policies, dataProcessing: f.dataProcessing, marketing: f.marketing },
-    ...(invite && !rows && type === invite.cabinTypeId && { invite: { unit: invite.unit, k: invite.k } }),
+    ...(invite && guided && !rows && { invite: { unit: invite.unit, k: invite.k } }),
     captchaToken: captcha,
     website: f.website,
   });
@@ -589,7 +597,8 @@ function Wizard() {
     setShowErrSummary(false);
     setStep(4);
   };
-  const back = () => !submitting && setStep((s) => Math.max(1, s - 1));
+  const back = () => !submitting && setStep((s) => Math.max(guided ? 3 : 1, s - 1));
+  const firstStep = guided ? 3 : 1; // los pasos anteriores ya vienen resueltos en el enlace
 
   // Resultado de la consulta junto a la acción del paso 1.
   const freeOpts = avail?.options.filter((o) => o.available) ?? [];
@@ -639,15 +648,15 @@ function Wizard() {
     <main className="gutter-1180 pt-[clamp(28px,5vw,56px)] pb-16">
       <header className="flex flex-col items-center gap-3 text-center">
         <p className="overline-label">Murillo, Tolima</p>
-        <h1 className="font-title text-[clamp(2.1rem,4.6vw,3.25rem)] leading-[1.1]">Reserva tu cabaña</h1>
+        <h1 className="font-title text-[clamp(2.1rem,4.6vw,3.25rem)] leading-[1.1]">{guided ? "Completa tu reserva" : "Reserva tu cabaña"}</h1>
         <span aria-hidden="true" className="h-0.5 w-14 bg-highlight" />
       </header>
 
       {/* Progreso: círculos unidos por una línea que se llena al avanzar. Los pasos hechos se pueden volver a abrir. */}
       <nav aria-label="Progreso de la reserva" className="mx-auto my-[clamp(24px,4vw,44px)] max-w-[860px]">
-        <ol className="grid grid-cols-4">
-          {STEPS.map((label, i) => {
-            const n = i + 1;
+        <ol className={`grid ${guided ? "grid-cols-2" : "grid-cols-4"}`}>
+          {STEPS.slice(firstStep - 1).map((label, i) => {
+            const n = i + firstStep;
             const done = n < step;
             const cur = n === step;
             return (
@@ -667,7 +676,7 @@ function Wizard() {
                   <span
                     className={`grid size-11 flex-none place-items-center rounded-full border text-[1rem] font-bold transition-colors duration-300 ${cur ? "border-highlight bg-highlight text-on-light" : done ? "border-cta bg-cta text-cta-text group-hover:bg-cta/85" : "border-on-light/30 bg-card text-on-light-muted"}`}
                   >
-                    {done ? "✓" : n}
+                    {done ? "✓" : i + 1}
                   </span>
                   <span className={`text-[.92rem] leading-tight max-sm:sr-only ${cur ? "font-bold" : "font-medium text-on-light-muted"}`}>{label}</span>
                 </button>
@@ -676,7 +685,7 @@ function Wizard() {
           })}
         </ol>
         <p aria-live="polite" className="mt-3 text-center text-[.95rem] font-semibold sm:sr-only">
-          Paso {step} de 4: {STEPS[step - 1]}
+          {guided ? `Paso ${Math.max(1, step - 2)} de 2: ${STEPS[Math.max(3, step) - 1]}` : `Paso ${step} de 4: ${STEPS[step - 1]}`}
         </p>
       </nav>
 
@@ -689,7 +698,12 @@ function Wizard() {
             >
               <p className="min-w-0 flex-[1_1_260px] font-bold">{liveNotice.text}</p>
               <div className="flex items-center gap-2">
-                {liveNotice.action && !(liveNotice.action === "cabana" && step === 2) && (
+                {liveNotice.action === "mia" && (
+                  <Link href="/mi-reserva" className="btn btn-cta min-h-11 px-5">
+                    Ver mi reserva
+                  </Link>
+                )}
+                {liveNotice.action && liveNotice.action !== "mia" && !(liveNotice.action === "cabana" && step === 2) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -714,7 +728,41 @@ function Wizard() {
             </div>
           )}
 
-          {step === 1 && (
+          {guided && ci && co && (
+            <InviteCard
+              name={cabinName(invite.cabinTypeId)}
+              photo={cabins.find((x) => x.id === invite.cabinTypeId)?.photos[0]}
+              checkIn={ci}
+              checkOut={co}
+              nights={nTxt(nights)}
+              deadline={avail ? <LinkDeadline until={avail.heldUntil} serverNow={avail.serverNow} /> : undefined}
+            />
+          )}
+
+          {/* Mientras se comprueba el enlace: sin mostrar la elección de cabaña, que aquí no toca. */}
+          {guided && step < 3 && (
+            <section aria-labelledby="step-title" className="flex flex-col gap-5">
+              <h2 id="step-title" tabIndex={-1} className={stepTitle}>
+                Tus datos
+              </h2>
+              {availError && !availLoading ? (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-5 text-on-light">
+                  <strong>No pudimos abrir tu reserva. Revisa tu conexión.</strong>
+                  <button type="button" onClick={() => ci && co && loadAvail({ ci, co, adults, children, invite })} className="btn btn-cta min-h-12 px-[22px]">
+                    Reintentar
+                  </button>
+                </div>
+              ) : (
+                <div role="status" aria-label="Abriendo tu reserva" className="flex flex-col gap-4 rounded-lg bg-card p-[clamp(18px,3vw,32px)]">
+                  {[0, 1, 2, 3].map((k) => (
+                    <span key={k} className="skeleton h-14 w-full rounded-sm" />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {!guided && step === 1 && (
             <section aria-labelledby="step-title" className="flex flex-col gap-5">
               <h2 id="step-title" tabIndex={-1} className={stepTitle}>
                 ¿Cuándo vienes y con quién?
@@ -886,7 +934,7 @@ function Wizard() {
             </section>
           )}
 
-          {step === 2 && (
+          {!guided && step === 2 && (
             <section aria-labelledby="step-title" className="flex flex-col gap-5">
               <h2 id="step-title" tabIndex={-1} className={stepTitle}>
                 Elige tu cabaña
@@ -1084,7 +1132,7 @@ function Wizard() {
                   <input id="f-website" name="website" type="text" tabIndex={-1} autoComplete="off" {...bind("website")} />
                 </div>
                 {/* Con un enlace del equipo llega directo aquí: las personas las pone el huésped, hasta el cupo de su cabaña. */}
-                {invite && !rows && type === invite.cabinTypeId && (
+                {guided && (
                   <div role="group" aria-labelledby="invite-guests" className="rounded-lg bg-card-muted px-4 pt-3.5 pb-1">
                     <h3 id="invite-guests" className="text-[1rem] font-bold">
                       ¿Cuántas personas vienen?
@@ -1350,10 +1398,12 @@ function Wizard() {
                   </CheckOption>
                 </fieldset>
               </form>
-              <div className="flex flex-wrap justify-between gap-3">
-                <button type="button" onClick={back} className={backBtn}>
-                  ← Cambiar cabaña
-                </button>
+              <div className={`flex flex-wrap gap-3 ${guided ? "justify-end" : "justify-between"}`}>
+                {!guided && (
+                  <button type="button" onClick={back} className={backBtn}>
+                    ← Cambiar cabaña
+                  </button>
+                )}
                 <button type="button" onClick={toStep4} className={nextBtn}>
                   Revisar reserva →
                 </button>
@@ -1477,7 +1527,7 @@ function Wizard() {
                 )}
               </div>
               <p className="rounded-lg bg-surface px-5 py-4 text-[.92rem] font-semibold">
-                {`Al enviar, apartamos tu cabaña durante 24 horas (como máximo, hasta el final de tu día de llegada). Paga el abono en ese plazo y envíanos el comprobante para confirmarla; si no, la cabaña queda libre.`}
+                {`${guided ? "Al enviar tus datos, tu cabaña queda apartada 24 horas para que pagues" : "Al enviar, apartamos tu cabaña durante 24 horas"} (como máximo, hasta el final de tu día de llegada). Paga el abono en ese plazo y envíanos el comprobante para confirmarla; si no, la cabaña queda libre.`}
               </p>
               <div className="flex flex-wrap justify-between gap-3">
                 <button type="button" onClick={back} disabled={submitting} className={backBtn}>
@@ -1491,7 +1541,7 @@ function Wizard() {
                   className={`btn btn-highlight min-h-[60px] gap-3 px-[34px] text-[1.05rem] ${submitting ? "cursor-progress opacity-70" : ""}`}
                 >
                   {submitting && <span aria-hidden="true" className="size-5 animate-spin-fast rounded-full border-3 border-on-light border-r-transparent" />}
-                  {submitting ? "Apartando tus fechas…" : "Apartar mis fechas"}
+                  {guided ? (submitting ? "Enviando tu reserva…" : "Enviar mi reserva") : submitting ? "Apartando tus fechas…" : "Apartar mis fechas"}
                 </button>
               </div>
             </section>
@@ -1513,7 +1563,7 @@ function Wizard() {
             <strong className="text-[1.8rem] leading-tight font-bold tabular-nums">{sumTotal}</strong>
             <span className="text-[.86rem]">{depositLine}</span>
           </div>
-          <p className="text-[.8rem] text-on-dark-muted">{`Al reservar apartamos tu cabaña 24 horas. La reserva se confirma cuando recibimos el abono del ${c.depositPct} % o el total.`}</p>
+          <p className="text-[.8rem] text-on-dark-muted">{`${guided ? "Al enviar tus datos tienes 24 horas para pagar." : "Al reservar apartamos tu cabaña 24 horas."} La reserva se confirma cuando recibimos el abono del ${c.depositPct} % o el total.`}</p>
         </aside>
       </div>
 

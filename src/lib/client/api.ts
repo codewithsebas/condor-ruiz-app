@@ -115,8 +115,10 @@ export const api = {
     data: () => request<AdminData>("GET", "/admin/data"),
     // Enlace de pago en línea de una reserva (solo con conexión: la firma la hace el servidor).
     payLink: (code: string) => request<{ url: string }>("GET", "/admin/pay-link", { query: { code } }),
-    // Enlace para que el huésped complete y pague la reserva de una cabaña en unas fechas (con conexión: lo firma el servidor).
-    bookingLink: (b: BookingLink) => request<{ url: string }>("GET", "/admin/booking-link", { query: b }),
+    // Enlace para que el huésped complete y pague la reserva de una cabaña en unas fechas: crearlo aparta esas fechas (con
+    // conexión: lo firma el servidor). bookingLink devuelve el de unas fechas ya apartadas.
+    createBookingLink: (b: BookingLink) => request<{ url: string; block: Block }>("POST", "/admin/booking-link", { body: b }),
+    bookingLink: (b: BookingLink) => request<{ url: string; block: Block }>("GET", "/admin/booking-link", { query: b }),
     action: (b: AdminAction) => {
       const direct = () => request<Reservation>("POST", "/admin/action", { body: b });
       // Pagos, plazo y cancelación de un grupo: con conexión (el reparto lo hace el servidor).

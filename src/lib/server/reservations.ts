@@ -1,5 +1,6 @@
 import "server-only";
 import { findUnit, importDocNumber, newReservationCode, type Occupancy } from "@/lib/booking";
+import { type BookingLink, holdOf } from "@/lib/booking-link";
 import { addDays, nightsBetween } from "@/lib/format";
 import type { Tables, TablesInsert } from "@/lib/supabase/database.types";
 import type { ImportRow, Quote } from "@/lib/types";
@@ -16,15 +17,16 @@ function onlyUnit(occ: Occupancy, units: number, typeId: string, unit: number, c
 
 // Retiene una cabaña para una reserva nueva (del sitio o del panel) y la inserta pendiente de abono.
 // `closed`: cabañas que esta reserva no puede tomar (las que no se reservan por la web, offWebBlocks).
+// `own`: enlace del equipo con el que llega el huésped; lo que ese enlace apartó es para esta reserva.
 // La restricción de exclusión resuelve reservas simultáneas: si otra solicitud tomó la unidad, se recalcula y se intenta de nuevo.
 export async function holdReservation(
   sb: Db,
   row: NewReservation,
-  opts: { units: number; unit?: number | null; code?: string; closed?: Occupancy["blocks"] },
+  opts: { units: number; unit?: number | null; code?: string; closed?: Occupancy["blocks"]; own?: BookingLink | null },
 ): Promise<HoldResult> {
   const typeId = row.cabin_type_id;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const found = await loadOccupancy(sb, row.check_in, addDays(row.check_out, -1), typeId);
+    const found = await loadOccupancy(sb, row.check_in, addDays(row.check_out, -1), typeId, opts.own);
     const loaded = { ...found, blocks: [...found.blocks, ...(opts.closed ?? [])] };
     const occ = opts.unit ? onlyUnit(loaded, opts.units, typeId, opts.unit, row.check_in, row.check_out) : loaded;
     const unit = findUnit(occ, opts.units, typeId, row.check_in, row.check_out);
@@ -43,6 +45,14 @@ export async function holdReservation(
     throw error;
   }
   return { error: "DATES_UNAVAILABLE" };
+}
+
+// Quita lo que apartó un enlace cuando su reserva ya quedó guardada (primero la reserva: las fechas nunca quedan libres).
+// Si falla, la reserva sigue siendo válida y lo apartado vence solo.
+export async function dropLinkHold(sb: Db, link: BookingLink) {
+  const h = holdOf(link);
+  const { error } = await sb.from("blocks").delete().match({ cabin_type_id: h.cabinTypeId, unit: h.unit, from_date: h.from, to_date: h.to, reason: h.reason });
+  if (error) console.error("No se pudo quitar lo apartado por el enlace:", error.message);
 }
 
 // Reserva con varias cabañas: todas con las mismas fechas, insertadas en una sola sentencia (todas o ninguna).

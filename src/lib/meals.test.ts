@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cop } from "@/lib/format";
-import { chargeText, cleanMeal, cleanMenuItem, invalidMenuItem, mealDay, mealDishes, mealPerson, mealPicks, mealText, pickText } from "@/lib/meals";
+import { cleanMeal, cleanMenuItem, invalidMenuItem, mealDay, mealDishes, mealPerson, mealPicks, mealText } from "@/lib/meals";
 
 describe("desayuno de una reserva", () => {
   it("acepta cualquier número de personas de 1 a 99 y una hora real; null lo quita", () => {
@@ -77,16 +76,12 @@ describe("lo que pide cada persona", () => {
   it("cuenta varios de lo mismo", () => {
     const p = pick([item("Pan", 2000, 3), item("Café", 3000)]);
     const meal = { people: 2, time: "08:00", picks: [p, pick([item("Pan", 2000)])] };
-    expect(pickText(p)).toBe("3 Pan, Café");
     expect(mealDishes(meal)).toBe("4 Pan · 1 Café");
     expect(mealDay(meal)).toBe(11000);
   });
-  it("suma cuánto cobrar por día y por la estadía", () => {
+  it("suma cuánto cobrar por día", () => {
     const day = mealDay({ people: 2, time: "08:00", picks: [pick([item("Huevos", 12000), item("Café", 3000)]), pick([item("Pan")])] });
     expect(day).toBe(15000);
-    expect(chargeText(day, 1)).toBe(cop(15000));
-    expect(chargeText(day, 3)).toBe(`${cop(15000)} por día · 3 noches: ${cop(45000)}`);
-    expect(chargeText(0, 3)).toBe("");
   });
   it("las personas son el titular y sus acompañantes; en un grupo no se sabe quién va en cada cabaña", () => {
     const r = { guest: { fullName: "Ana" }, companions: [{ fullName: "Luis" }] as never };

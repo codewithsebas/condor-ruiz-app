@@ -57,8 +57,8 @@ export function manualPaymentNote(method: PayMethod | "" | undefined, note: stri
 // fija el plazo (trigger reservations_unpaid_until_arrival, renew_hold y payment_proofs_hold); aquí se calcula igual para
 // mostrarlo sin conexión y en modo simulado.
 export const HOLD_HOURS = 24;
-export const holdUntil = (checkIn: string, from: string | number = Date.now()) =>
-  new Date(Math.min(new Date(from).getTime() + HOLD_HOURS * 36e5, Date.parse(unpaidUntil(checkIn)))).toISOString();
+export const holdUntil = (checkIn: string, from: string | number = Date.now(), hours = HOLD_HOURS) =>
+  new Date(Math.min(new Date(from).getTime() + hours * 36e5, Date.parse(unpaidUntil(checkIn)))).toISOString();
 
 // Final del día de llegada (hora de Colombia): lo más que puede durar el plazo.
 export function unpaidUntil(checkIn: string) {

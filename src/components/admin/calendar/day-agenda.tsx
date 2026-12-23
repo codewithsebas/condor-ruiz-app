@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BanIcon, BookingIcon, ClockIcon, LinkIcon, LogoutIcon, PlusIcon } from "@/components/ui/icons";
 import { channelStayIdOf, isChannelBlock, isClosureBlock, isFromBooking, nightlyRate } from "@/lib/booking";
 import { mealSummary } from "@/lib/meals";
+import { isLinkHold } from "@/lib/booking-link";
 import { addDays, cop, fmtDate, nightsBetween, plural, statusOf } from "@/lib/format";
 import { pendingOf } from "@/lib/admin-metrics";
 import { fmtTime } from "@/lib/site";
@@ -129,9 +130,9 @@ export function DayAgenda({
                 className="flex flex-col gap-1 rounded-[16px] p-3 text-left"
                 style={blockStyle(block)}
               >
-                <strong className={`text-[14px] ${isBlue(block) ? "" : "text-ink"}`}>{block.reason}</strong>
+                <strong className={`text-[14px] ${isBlue(block) ? "" : "text-ink"}`}>{isLinkHold(block) ? "Apartada con enlace" : block.reason}</strong>
                 <span className={`text-[12.5px] ${isBlue(block) ? "opacity-85" : "text-ink-muted"}`}>
-                  {`${fmtDate(block.from)} → ${fmtDate(block.to)}`}
+                  {`${fmtDate(block.from)} → ${fmtDate(isLinkHold(block) ? addDays(block.to, 1) : block.to)}`}
                   {block.notes && !isClosureBlock(block) ? ` · ${block.notes}` : ""}
                 </span>
               </Link>

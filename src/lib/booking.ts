@@ -1,6 +1,6 @@
 // Reglas de reserva compartidas por el servidor (Supabase) y el modo simulado.
 import { config, type CabinTypeId } from "@/lib/config";
-import { holdUntil } from "@/lib/payments";
+import { WEB_HOLD_HOURS, holdUntil } from "@/lib/payments";
 import { WD, WD_FULL, addDays, cop, fmtDate, isISO, nightsBetween, parseISO } from "@/lib/format";
 import type {
   ReservationAddon,
@@ -829,9 +829,9 @@ export function newReservationCode() {
   return "ECR-" + Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
 }
 
-// Plazo para pagar el abono de una reserva nueva (ver holdUntil).
+// Plazo para pagar el abono de una reserva nueva hecha por la web (ver holdUntil).
 export function depositDueAt(checkIn: string) {
-  return holdUntil(checkIn);
+  return holdUntil(checkIn, Date.now(), WEB_HOLD_HOURS);
 }
 
 // Reservas activas de una unidad que chocan con un bloqueo de `from` a `to` (incluido).

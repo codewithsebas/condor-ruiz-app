@@ -81,7 +81,7 @@ export function SettingsView() {
     <>
       <header {...enter(0)} className="min-w-0">
         <p className="text-[13px] font-medium text-ink-muted">Preferencias de este navegador: no cambian lo que ve el resto del equipo</p>
-        <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">Configuración</h1>
+        <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">Configuración</h1>
       </header>
 
       {/* Estado actual: cada cifra lleva a su sección. */}
@@ -150,7 +150,7 @@ export function SettingsView() {
               <div className="flex items-center gap-3 rounded-[16px] bg-panel p-4 ring-1 ring-line ring-inset">
                 <span
                   aria-hidden="true"
-                  className={`grid size-10 flex-none place-items-center rounded-full ${sound ? "bg-ink text-paper" : "bg-paper text-ink-muted ring-1 ring-line"}`}
+                  className={`grid size-10 flex-none place-items-center rounded-full ${sound ? "bg-brand text-on-brand" : "bg-paper text-ink-muted ring-1 ring-line"}`}
                 >
                   {sound ? <VolumeIcon size={17} /> : <VolumeOffIcon size={17} />}
                 </span>

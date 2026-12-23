@@ -256,7 +256,7 @@ export function PhotoCropper({ file, title, aspect, hint, min, onCancel, onChoos
               disabled={!img}
               aria-valuetext={`${zoomPct} %`}
               onChange={(e) => zoom(() => Number(e.target.value))}
-              className="h-10 min-w-0 flex-1 accent-[var(--color-ink)]"
+              className="h-10 min-w-0 flex-1 accent-[var(--color-brand)]"
             />
             <IconButton label="Acercar" size="sm" variant="secondary" disabled={!img || view.z >= MAX_ZOOM} onClick={() => zoom((z) => z * 1.25)}>
               <PlusIcon size={15} />

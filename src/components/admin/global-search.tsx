@@ -193,7 +193,7 @@ export function GlobalSearch({ autoFocus = false, onDone, className = "" }: { au
       ref={form}
       role="search"
       onSubmit={submit}
-      className={`flex h-10 min-w-0 items-center gap-1.5 rounded-full border border-transparent bg-panel py-1 pr-4 pl-1 transition-[border-color,background-color,box-shadow] duration-150 focus-within:border-ink focus-within:bg-paper focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-ink)_10%,transparent)] ${className}`}
+      className={`flex h-10 min-w-0 items-center gap-1.5 rounded-full border border-transparent bg-panel py-1 pr-4 pl-1 transition-[border-color,background-color,box-shadow] duration-150 focus-within:border-brand focus-within:bg-paper focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-ink)_10%,transparent)] ${className}`}
     >
       <button
         type="submit"

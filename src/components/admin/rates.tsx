@@ -131,7 +131,7 @@ export function RatesView() {
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-muted">El precio de cada noche; las temporadas lo reemplazan en sus fechas</p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.tarifas.label}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.tarifas.label}</h1>
         </div>
         <div data-tour="rates-tabs" className="flex flex-wrap items-center gap-2 rounded-full">
           <Segmented
@@ -685,13 +685,13 @@ function SeasonEditor({ initial, onClose }: { initial: SeasonInput; onClose: () 
                 return (
                   <label
                     key={c.id}
-                    className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-[13.5px] font-semibold transition-colors ${on ? "border-ink bg-paper text-ink" : "border-dashed border-line-strong text-ink-muted hover:text-ink"}`}
+                    className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-[13.5px] font-semibold transition-colors ${on ? "border-brand bg-paper text-ink" : "border-dashed border-line-strong text-ink-muted hover:text-ink"}`}
                   >
                     <input
                       type="checkbox"
                       checked={on}
                       onChange={() => pickCabins(on ? cabins.filter((x) => x !== c.id) : [...cabins, c.id])}
-                      className="size-4 accent-[var(--color-ink)]"
+                      className="size-4 accent-[var(--color-brand)]"
                     />
                     {c.nombre}
                   </label>
@@ -1045,7 +1045,7 @@ function DayRatesEditor({
                       title={used ? `${WD_FULL[d]} ya tiene otro precio` : WD_FULL[d]}
                       disabled={used}
                       onClick={() => update(i, { weekdays: on ? r.weekdays.filter((x) => x !== d) : [...r.weekdays, d] })}
-                      className={`grid size-9 place-items-center rounded-full text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${on ? "bg-ink text-paper" : "border border-line-strong text-ink-muted hover:not-disabled:text-ink"}`}
+                      className={`grid size-9 place-items-center rounded-full text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${on ? "bg-brand text-on-brand" : "border border-line-strong text-ink-muted hover:not-disabled:text-ink"}`}
                     >
                       {WD_MIN[d]}
                     </button>

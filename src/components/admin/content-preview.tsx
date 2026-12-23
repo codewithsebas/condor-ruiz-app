@@ -98,7 +98,7 @@ export function ContentPreview({
                 type="button"
                 aria-pressed={device === d.id}
                 onClick={() => setDevice(d.id)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors ${device === d.id ? "bg-ink text-paper" : "text-ink-muted hover:text-ink"}`}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors ${device === d.id ? "bg-brand text-on-brand" : "text-ink-muted hover:text-ink"}`}
               >
                 {d.icon}
                 {d.label}

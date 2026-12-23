@@ -170,7 +170,7 @@ export function RatesTable({ toolbar }: { toolbar?: ReactNode }) {
                   title={WD_FULL[d]}
                   disabled={lock}
                   onClick={() => setWeekend(on ? weekend.filter((x) => x !== d) : WEEK.filter((x) => x === d || weekend.includes(x)))}
-                  className={`grid size-8 place-items-center rounded-full text-[12.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${on ? "bg-ink text-paper" : "text-ink-muted hover:not-disabled:bg-paper hover:not-disabled:text-ink"}`}
+                  className={`grid size-8 place-items-center rounded-full text-[12.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${on ? "bg-brand text-on-brand" : "text-ink-muted hover:not-disabled:bg-paper hover:not-disabled:text-ink"}`}
                 >
                   {WD_MIN[d]}
                 </button>
@@ -382,7 +382,9 @@ function cellOf(c: CabinType, d: Draft, p: Prices, n: number): { price: number |
 
 function DayTag({ weekend, children }: { weekend: boolean; children: ReactNode }) {
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-semibold ${weekend ? "bg-ink text-paper" : "bg-ink/7 text-ink"}`}>{children}</span>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-semibold ${weekend ? "bg-brand text-on-brand" : "bg-ink/7 text-ink"}`}>
+      {children}
+    </span>
   );
 }
 
@@ -390,7 +392,7 @@ function Step({ n, title, help, children }: { n: number; title: string; help?: s
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-start gap-2.5">
-        <span aria-hidden="true" className="grid size-6 flex-none place-items-center rounded-full bg-ink text-[12px] font-bold text-paper">
+        <span aria-hidden="true" className="grid size-6 flex-none place-items-center rounded-full bg-brand text-[12px] font-bold text-on-brand">
           {n}
         </span>
         <div className="min-w-0">
@@ -486,7 +488,7 @@ function PriceEditor({
                     role="radio"
                     aria-checked={on}
                     onClick={() => pickMode(m.byPeople)}
-                    className={`rounded-[16px] p-3 text-left ring-1 transition-colors ${on ? "bg-canvas ring-2 ring-ink" : "ring-line hover:bg-canvas/60"}`}
+                    className={`rounded-[16px] p-3 text-left ring-1 transition-colors ${on ? "bg-canvas ring-2 ring-brand" : "ring-line hover:bg-canvas/60"}`}
                   >
                     <span className="block text-[13.5px] font-bold text-ink">{m.title}</span>
                     <span className="block text-[12.5px] text-ink-muted">{m.text}</span>

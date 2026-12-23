@@ -317,7 +317,7 @@ export function DashboardSkeleton() {
                 Ocupación por noche (lo que viene, punteado)
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2.5 rounded-full bg-ink" />
+                <span className="size-2.5 rounded-full bg-brand" />
                 Número de llegadas del día
               </span>
             </p>
@@ -775,8 +775,8 @@ export function CalendarSkeleton() {
     <div className="flex flex-col gap-3">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="text-[13px] font-medium text-ink-muted">{MODULES.calendario.label}</h1>
-          <Line w="12ch" className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold" />
+          <h1 className="sr-only">{MODULES.calendario.label}</h1>
+          <Line w="12ch" className="font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight" />
         </div>
         <div className="flex items-center gap-2 sm:mr-1.5">
           <Btn icon={<RefreshIcon size={16} />} className="max-sm:hidden" />
@@ -792,14 +792,20 @@ export function CalendarSkeleton() {
         <Seg options={CALENDAR_VIEWS.map((v) => v.label)} active={saved < 0 ? CALENDAR_VIEWS.findIndex((v) => v.value === "mes") : saved} counts={false} />
         <div className="min-w-0 flex-1 sm:ml-auto sm:w-[200px] sm:flex-none">{cabinCombo}</div>
       </div>
-      <ul className="flex min-h-9 flex-wrap items-center gap-x-5 gap-y-1 px-1.5">
-        {["ocupación", "noches libres", "llegadas", "salidas"].map((label) => (
-          <li key={label} className="flex items-baseline gap-1.5 text-[13px] whitespace-nowrap text-ink-muted">
-            <Line w="3ch" className="text-[15px] font-semibold" />
-            {label}
-          </li>
-        ))}
-      </ul>
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-1.5">
+        <ul className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          {["ocupación", "noches libres", "llegadas", "salidas"].map((label) => (
+            <li key={label} className="flex items-baseline gap-1.5 text-[13px] whitespace-nowrap text-ink-muted">
+              <Line w="3ch" className="text-[15px] font-semibold" />
+              {label}
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-center gap-2 max-sm:w-full">
+          <Btn variant="primary">Hoy</Btn>
+          <Block className="h-9 rounded-full max-sm:flex-1 sm:w-[200px]" />
+        </div>
+      </div>
       <CalendarGridSkeleton />
     </div>
   );

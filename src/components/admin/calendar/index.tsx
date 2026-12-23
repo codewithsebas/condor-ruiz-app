@@ -87,26 +87,43 @@ export function CalendarView() {
   }, [from, to]);
   // Quincena visible en el mes partido: la última que se abrió en esta fecha (guardada en este navegador) o, si no, la de la
   // fecha. Al cambiar de fecha o de mes, o al día siguiente, vuelve a la que toca, para que hoy siempre quede a la vista.
-  const halfOf = (d: string) => (view === "mes" && days[15] && d >= days[15] ? 1 : 0);
   const savedHalf = usePref(PREF.calendarHalf, "");
-  const half = savedHalf === `${anchor}:0` ? 0 : savedHalf === `${anchor}:1` ? 1 : halfOf(anchor);
+  const half = view !== "mes" ? 0 : savedHalf === `${anchor}:0` ? 0 : savedHalf === `${anchor}:1` ? 1 : halfOf(anchor);
   const setHalf = (k: number) => writePref(PREF.calendarHalf, `${anchor}:${k}`);
+  // Ir a una fecha con su quincena a la vista, aunque antes se hubiera abierto la otra en esa misma fecha.
+  const goTo = (d: string) => {
+    writePref(PREF.calendarHalf, `${d}:${halfOf(d)}`);
+    setAnchor(d);
+  };
 
   const stepDays = { dia: 1, finde: 7, semana: 7, mes: 0 }[view];
-  const step = (dir: number) => setAnchor(view === "mes" ? monthStart(addDays(monthStart(anchor), dir > 0 ? 32 : -1)) : addDays(anchor, dir * stepDays));
-  const [prevLabel, nextLabel] = {
-    dia: ["Día anterior", "Día siguiente"],
-    finde: ["Fin de semana anterior", "Fin de semana siguiente"],
-    semana: ["Semana anterior", "Semana siguiente"],
-    mes: ["Mes anterior", "Mes siguiente"],
-  }[view];
+  const step = (dir: number) => goTo(view === "mes" ? monthStart(addDays(monthStart(anchor), dir > 0 ? 32 : -1)) : addDays(anchor, dir * stepDays));
+  // De quincena en quincena, también entre meses: del 16 al 31 sigue el 1 al 15 del mes siguiente, y al revés.
+  const stepHalf = (dir: number) => {
+    if (half + dir === 0 || half + dir === 1) setHalf(half + dir);
+    else goTo(dir > 0 ? addDays(to, 1) : addDays(monthStart(addDays(from, -1)), 15));
+  };
+  const prevHalf = half ? days.slice(0, 15) : [addDays(monthStart(addDays(from, -1)), 15), addDays(from, -1)];
+  const nextHalf = half ? [addDays(to, 1), addDays(to, 15)] : days.slice(15);
+  const [prevLabel, nextLabel] = splitMonth
+    ? [`Quincena anterior · ${spanLabel(prevHalf)}`, `Quincena siguiente · ${spanLabel(nextHalf)}`]
+    : {
+        dia: ["Día anterior", "Día siguiente"],
+        finde: ["Fin de semana anterior", "Fin de semana siguiente"],
+        semana: ["Semana anterior", "Semana siguiente"],
+        mes: ["Mes anterior", "Mes siguiente"],
+      }[view];
   const range = (a: string, b: string) => {
     const x = parseISO(a);
     const y = parseISO(b);
     return `${x.getUTCDate()} ${MS[x.getUTCMonth()]} – ${y.getUTCDate()} ${MS[y.getUTCMonth()]} ${y.getUTCFullYear()}`;
   };
-  const title =
-    view === "mes"
+  // El título es la fecha de hoy («23 de Diciembre 2026») mientras hoy esté en el periodo; si no, el periodo que se mira.
+  const showsToday = today >= from && today <= to;
+  const [year, month, dayNum] = today.split("-").map(Number);
+  const title = showsToday
+    ? `${dayNum} de ${MONTHS[month - 1][0].toUpperCase()}${MONTHS[month - 1].slice(1)} ${year}`
+    : view === "mes"
       ? `${MONTHS[parseISO(from).getUTCMonth()]} ${parseISO(from).getUTCFullYear()}`
       : view === "dia"
         ? narrow
@@ -152,22 +169,29 @@ export function CalendarView() {
     setViewParam("dia");
   };
 
-  const showsToday = today >= from && today <= to;
-
-  // Anterior, «Hoy» y siguiente en una sola pieza del color de «Nueva reserva». Va en la fila del resumen, junto a la
-  // quincena, en columna con «Nueva reserva» (mismo ancho) y con el filtro de cabañas (del ancho de la quincena). En el
-  // encabezado solo si no hay cabañas, porque entonces no hay resumen.
-  const todayNav = (
-    <div className="flex h-9 flex-none items-center justify-between gap-0.5 rounded-full bg-ink p-0.5 text-paper">
-      <IconButton label={prevLabel} size="sm" variant="primary" onClick={() => step(-1)}>
-        <ChevronLeftIcon size={15} />
-      </IconButton>
-      <Button size="sm" variant="primary" onClick={() => setAnchor(today)} aria-current={showsToday ? "date" : undefined} className="h-8! px-3!">
+  // «Hoy» y, a su lado, el periodo visible con sus flechas: la quincena en el mes partido; si no, el día, el fin de semana,
+  // la semana o el mes. Va en la fila del resumen; el periodo mide lo mismo que «Nueva reserva» y el filtro de cabañas (200 px).
+  const move = splitMonth ? stepHalf : step;
+  const periodNav = (
+    <div className="flex items-center gap-2 max-sm:w-full">
+      <Button variant="primary" onClick={() => goTo(today)} aria-current={showsToday ? "date" : undefined}>
         Hoy
       </Button>
-      <IconButton label={nextLabel} size="sm" variant="primary" onClick={() => step(1)}>
-        <ChevronRightIcon size={15} />
-      </IconButton>
+      <div
+        role="group"
+        aria-label={splitMonth ? "Quincena" : "Periodo"}
+        className="box-border flex h-9 min-w-0 items-center justify-between gap-0.5 rounded-full border border-line-strong bg-paper px-0.5 max-sm:flex-1 sm:w-[200px]"
+      >
+        <IconButton label={prevLabel} size="sm" onClick={() => move(-1)}>
+          <ChevronLeftIcon size={16} />
+        </IconButton>
+        <span aria-live="polite" className="min-w-[96px] px-1 text-center text-[13px] font-semibold whitespace-nowrap text-ink tabular-nums">
+          {splitMonth ? spanLabel(halvesOf(days)[half]) : view === "mes" ? `${MS[parseISO(from).getUTCMonth()]} ${from.slice(0, 4)}` : spanLabel(days)}
+        </span>
+        <IconButton label={nextLabel} size="sm" onClick={() => move(1)}>
+          <ChevronRightIcon size={16} />
+        </IconButton>
+      </div>
     </div>
   );
 
@@ -176,10 +200,7 @@ export function CalendarView() {
       {/* Encabezado como en el resto del panel: qué es la página arriba y el periodo como título; «Nueva reserva» a la derecha. */}
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <p
-            aria-live="polite"
-            className="truncate text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink first-letter:uppercase"
-          >
+          <p aria-live="polite" className="truncate font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink first-letter:uppercase">
             {title}
           </p>
         </div>
@@ -192,13 +213,12 @@ export function CalendarView() {
         </div>
       </header>
 
-      {/* Barra de controles en una sola píldora: anterior/Hoy/siguiente, el mes, la vista y las cabañas. */}
+      {/* Barra de controles en una sola píldora: el mes, la vista y las cabañas. */}
       <div
         {...enter(0.6)}
         data-tour="calendar-bar"
         className="flex flex-wrap items-center gap-2 rounded-[28px] bg-paper p-1.5 ring-1 ring-line ring-inset sm:rounded-full"
       >
-        {todayNav}
         <div className="min-w-0 flex-1 sm:w-[184px] sm:flex-none">
           <label htmlFor="cal-mes" className="sr-only">
             Mes del calendario
@@ -207,22 +227,25 @@ export function CalendarView() {
           <Combobox
             id="cal-mes"
             value={monthStart(anchor)}
-            onChange={(m) => setAnchor(m === monthStart(today) ? today : m)}
+            onChange={(m) => goTo(m === monthStart(today) ? today : m)}
             options={months}
             searchable={false}
             selectedFirst
             icon={<CalendarIcon size={14} className="text-ink-muted" />}
           />
         </div>
-        <Segmented
-          label="Vista del calendario"
-          value={view}
-          onChange={chooseView}
-          options={(view === "dia" ? [{ value: "dia" as CalView, label: "Día" }, ...CALENDAR_VIEWS] : CALENDAR_VIEWS).map((v) => ({
-            value: v.value,
-            label: v.label,
-          }))}
-        />
+        {/* En el celular, las vistas van en su propia fila, debajo de los dos filtros. */}
+        <div className="min-w-0 max-sm:order-1 max-sm:w-full">
+          <Segmented
+            label="Vista del calendario"
+            value={view}
+            onChange={chooseView}
+            options={(view === "dia" ? [{ value: "dia" as CalView, label: "Día" }, ...CALENDAR_VIEWS] : CALENDAR_VIEWS).map((v) => ({
+              value: v.value,
+              label: v.label,
+            }))}
+          />
+        </div>
         <div className="min-w-0 flex-1 sm:ml-auto sm:w-[200px] sm:flex-none">
           <Combobox value={filter} onChange={setFilter} options={cabinOptions} icon={<HomeIcon size={14} className="text-ink-muted" />} />
         </div>
@@ -244,7 +267,7 @@ export function CalendarView() {
       ) : (
         <>
           {/* Resumen del periodo visible en una línea, sin caja: lo que está en cero y no pide nada (sin abono, bloqueadas) no
-              se muestra. La quincena, a la derecha, en el mes partido. */}
+              se muestra. A la derecha, «Hoy» y el periodo. */}
           <div {...enter(1)} className="flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-1.5">
             <ul aria-label="Resumen del periodo" className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
               <Stat value={`${occupancy} %`} label="ocupación" />
@@ -254,7 +277,7 @@ export function CalendarView() {
               {blockedNights > 0 && <Stat value={blockedNights} label={blockedNights === 1 ? "bloqueada" : "bloqueadas"} />}
               {unpaid > 0 && <Stat value={unpaid} label="sin abono" warning />}
             </ul>
-            {splitMonth && <HalfSwitch days={days} active={half} onChange={setHalf} />}
+            {periodNav}
           </div>
           <div key={`${view}-${from}-${filter}-${monthGrid}`} className="motion-safe:animate-fade-in">
             {!width ? (
@@ -279,7 +302,7 @@ export function CalendarView() {
               <MonthHalves
                 days={days}
                 active={half}
-                onActive={setHalf}
+                onStep={stepHalf}
                 render={(part) => (
                   <Timeline
                     days={part}
@@ -337,30 +360,39 @@ function Stat({ label, value, warning = false }: { label: string; value: ReactNo
 
 /* ───────────── Mes en quincenas ───────────── */
 
-// "1 – 15 nov": rango de una quincena.
-const halfLabel = (p: string[]) => {
+// "1 – 15 nov" o, entre dos meses, "28 dic – 3 ene". Un solo día: "23 dic".
+function spanLabel(p: string[]) {
   const a = parseISO(p[0]);
-  return `${a.getUTCDate()} – ${parseISO(p[p.length - 1]).getUTCDate()} ${MS[a.getUTCMonth()]}`;
-};
+  const b = parseISO(p[p.length - 1]);
+  const end = `${b.getUTCDate()} ${MS[b.getUTCMonth()]}`;
+  if (p[0] === p[p.length - 1]) return end;
+  return `${a.getUTCDate()}${a.getUTCMonth() === b.getUTCMonth() ? "" : ` ${MS[a.getUTCMonth()]}`} – ${end}`;
+}
 const halvesOf = (days: string[]) => [days.slice(0, 15), days.slice(15)];
+// Quincena de una fecha: 0, del 1 al 15; 1, del 16 a fin de mes.
+const halfOf = (d: string) => (parseISO(d).getUTCDate() > 15 ? 1 : 0);
 
 // Separación entre las dos quincenas (px) y lo que hay que arrastrar para pasar a la otra.
 const HALF_GAP = 12;
 const SWIPE_MIN = 48;
+// Hasta cuándo se ignora la rueda después de pasar de quincena. Fuera del componente: al cambiar de mes se monta de nuevo y
+// la inercia del trackpad seguiría pasando quincenas.
+let wheelLock = 0;
 
 // El mes en dos quincenas lado a lado (1 al 15 y 16 a fin de mes), una a la vez y siempre a todo el ancho. Se pasa de una a
-// otra con un desplazamiento suave: con el control de la fila de resumen (HalfSwitch), un gesto horizontal (trackpad,
+// otra con un desplazamiento suave: con las flechas de la fila de resumen, un gesto horizontal (trackpad,
 // Shift + rueda) o deslizando el dedo, que la quincena sigue. Va con transform y no con desplazamiento nativo: un contenedor
 // con scroll dejaría de seguir a la página y los días ya no quedarían fijos arriba.
+// Más allá de la primera o la última quincena se pasa al mes de al lado (`onStep`).
 function MonthHalves({
   days,
   active,
-  onActive,
+  onStep,
   render,
 }: {
   days: string[];
   active: number;
-  onActive: (k: number) => void;
+  onStep: (dir: 1 | -1) => void;
   render: (part: string[]) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -369,22 +401,23 @@ function MonthHalves({
   const parts = halvesOf(days);
   const at = (k: number, dx = 0) => `translateX(calc(${-k * 100}% - ${k * HALF_GAP}px + ${dx}px))`;
 
-  const onActiveRef = useRef(onActive);
+  const onStepRef = useRef(onStep);
   useEffect(() => {
-    onActiveRef.current = onActive;
+    onStepRef.current = onStep;
   });
 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    let lock = 0;
     const onWheel = (e: WheelEvent) => {
       const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
       if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(e.shiftKey ? 0 : e.deltaY)) return;
       e.preventDefault();
-      if (Date.now() < lock) return;
-      lock = Date.now() + 600;
-      onActiveRef.current(dx > 0 ? 1 : 0);
+      const now = Date.now();
+      // Un gesto, una quincena: mientras sigan llegando eventos del mismo gesto, no cuenta otro.
+      const same = now < wheelLock;
+      wheelLock = Math.max(same ? wheelLock : now + 600, now + 180);
+      if (!same) onStepRef.current(dx > 0 ? 1 : -1);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -411,7 +444,7 @@ function MonthHalves({
     if (!t || !el) return;
     el.style.transition = "";
     el.style.transform = at(active);
-    if (t.axis === "x" && Math.abs(t.dx) > SWIPE_MIN) onActive(t.dx < 0 ? 1 : 0);
+    if (t.axis === "x" && Math.abs(t.dx) > SWIPE_MIN) onStep(t.dx < 0 ? 1 : -1);
   };
 
   return (
@@ -428,7 +461,7 @@ function MonthHalves({
         if (!t.axis && Math.abs(dx) + Math.abs(dy) > 8) t.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
         if (t.axis !== "x") return;
         t.dx = dx;
-        // Hacia donde no hay otra quincena, opone resistencia.
+        // Hacia el mes de al lado, que no está dibujado, opone resistencia.
         const edge = (active === 0 && dx > 0) || (active === 1 && dx < 0);
         el.style.transition = "none";
         el.style.transform = at(active, edge ? dx / 4 : dx);
@@ -447,30 +480,6 @@ function MonthHalves({
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-// Control de quincena en la fila de resumen, fuera de la tabla: ‹ 1 – 15 nov ›. Mide 36 px como los botones y los
-// desplegables del encabezado: con el borde de 1 px, las flechas (32 px) caben sin relleno vertical. De ancho, lo mismo que el filtro
-// de cabañas (200 px), que queda justo encima.
-function HalfSwitch({ days, active, onChange }: { days: string[]; active: number; onChange: (k: number) => void }) {
-  const parts = halvesOf(days);
-  return (
-    <div
-      role="group"
-      aria-label="Quincena"
-      className="box-border flex h-9 flex-none items-center justify-between gap-0.5 rounded-full border border-line-strong bg-paper px-0.5 sm:w-[200px]"
-    >
-      <IconButton label={`Primera quincena · ${halfLabel(parts[0])}`} size="sm" disabled={active === 0} onClick={() => onChange(0)}>
-        <ChevronLeftIcon size={16} />
-      </IconButton>
-      <span aria-live="polite" className="min-w-[96px] px-1 text-center text-[13px] font-semibold text-ink tabular-nums">
-        {halfLabel(parts[active])}
-      </span>
-      <IconButton label={`Segunda quincena · ${halfLabel(parts[1])}`} size="sm" disabled={active === 1} onClick={() => onChange(1)}>
-        <ChevronRightIcon size={16} />
-      </IconButton>
     </div>
   );
 }

@@ -43,7 +43,7 @@ export function ModHead({
         {title === null ? (
           <Line w="9ch" className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold" />
         ) : (
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{title}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{title}</h1>
         )}
       </div>
       {actions}
@@ -56,7 +56,7 @@ export function PageHead({ title, description, actions, children }: { title: str
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="text-[25px] leading-[1.12] font-bold tracking-[-0.03em] text-ink">{title}</h1>
+        <h1 className="font-title text-[29px] leading-[1.12] text-ink">{title}</h1>
         {description && <p className="mt-1.5 max-w-[72ch] text-[14.5px] leading-relaxed text-ink-muted">{description}</p>}
         {children}
       </div>
@@ -229,7 +229,7 @@ export function Seg({
             key={opt.label}
             className={`inline-flex flex-none items-center gap-1.5 rounded-full font-medium whitespace-nowrap ${
               size === "sm" ? "h-7 px-3 text-[12.5px]" : "h-8 px-3.5 text-[13px] pointer-coarse:h-9"
-            } ${on ? "bg-ink text-paper" : "bg-panel text-ink-muted"}`}
+            } ${on ? "bg-brand text-on-brand" : "bg-panel text-ink-muted"}`}
           >
             {on && !opt.icon && <span className="-ml-1 size-4 rounded-full bg-paper" />}
             {opt.icon}
@@ -281,7 +281,7 @@ export function Pager({ className = "rounded-[18px] bg-paper px-4 py-3 ring-1 ri
           <IconBtn size="sm">
             <ChevronLeftIcon size={15} />
           </IconBtn>
-          <span className="grid h-8 min-w-8 place-items-center rounded-full bg-ink px-2 text-[13px] font-semibold text-paper pointer-coarse:h-10 pointer-coarse:min-w-10">
+          <span className="grid h-8 min-w-8 place-items-center rounded-full bg-brand px-2 text-[13px] font-semibold text-on-brand pointer-coarse:h-10 pointer-coarse:min-w-10">
             1
           </span>
           <span className="grid h-8 min-w-8 place-items-center rounded-full px-2 text-[13px] font-semibold pointer-coarse:h-10 pointer-coarse:min-w-10">2</span>

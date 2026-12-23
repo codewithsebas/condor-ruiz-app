@@ -280,7 +280,7 @@ function ServiceEditor({
                     aria-label={SERVICE_ICONS[k].label}
                     title={SERVICE_ICONS[k].label}
                     onClick={() => set({ icon: k })}
-                    className={`grid aspect-square place-items-center rounded-xl border transition-[background-color,border-color,color,transform] duration-150 motion-safe:active:scale-95 ${on ? "border-ink bg-ink text-panel" : "border-line bg-panel text-ink hover:border-line-strong hover:bg-canvas"}`}
+                    className={`grid aspect-square place-items-center rounded-xl border transition-[background-color,border-color,color,transform] duration-150 motion-safe:active:scale-95 ${on ? "border-brand bg-brand text-on-brand" : "border-line bg-panel text-ink hover:border-line-strong hover:bg-canvas"}`}
                   >
                     <Icon icon={k} />
                   </button>

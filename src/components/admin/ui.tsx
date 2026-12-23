@@ -103,7 +103,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost" | "
 type Size = "sm" | "md" | "lg";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-ink text-paper hover:not-disabled:bg-ink/85",
+  primary: "bg-brand text-on-brand hover:not-disabled:bg-brand/85",
   secondary: "bg-paper text-ink ring-1 ring-line-strong ring-inset hover:not-disabled:bg-panel hover:not-disabled:ring-ink-subtle/60",
   ghost: "bg-transparent text-ink hover:not-disabled:bg-panel",
   danger: "bg-error text-paper hover:not-disabled:bg-[color-mix(in_srgb,var(--color-error)_86%,#000)]",
@@ -402,7 +402,7 @@ export function Callout({
 export function CountBadge({ n, tone = "muted", label }: { n: number; tone?: "muted" | "attention"; label?: string }) {
   return (
     <span
-      className={`inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11.5px] font-bold tabular-nums ${tone === "attention" ? "bg-ink text-paper" : "bg-ink/7 text-ink-muted"}`}
+      className={`inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11.5px] font-bold tabular-nums ${tone === "attention" ? "bg-brand text-on-brand" : "bg-ink/7 text-ink-muted"}`}
     >
       <span>
         {n}
@@ -660,7 +660,7 @@ export function PageHeader({ title, description, actions, children }: { title: s
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 id="ad-title" tabIndex={-1} className="text-[25px] leading-[1.12] font-bold tracking-[-0.03em] text-ink focus:outline-none">
+        <h1 id="ad-title" tabIndex={-1} className="font-title text-[29px] leading-[1.12] text-ink focus:outline-none">
           {title}
         </h1>
         {description && <p className="mt-1.5 max-w-[72ch] text-[14.5px] leading-relaxed text-ink-muted">{description}</p>}
@@ -713,7 +713,7 @@ export function Segmented<T extends string>({
             onKeyDown={(e) => move(e, i)}
             className={`inline-flex flex-none items-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-[background-color,color] duration-150 ${
               size === "sm" ? "h-7 px-3 text-[12.5px]" : "h-8 px-3.5 text-[13px] pointer-coarse:h-9"
-            } ${on ? "bg-ink text-paper" : "bg-panel text-ink-muted hover:bg-line hover:text-ink"}`}
+            } ${on ? "bg-brand text-on-brand" : "bg-panel text-ink-muted hover:bg-line hover:text-ink"}`}
           >
             {on && !o.icon && (
               <span aria-hidden="true" className="-ml-1 grid size-4 place-items-center rounded-full bg-paper text-ink">
@@ -743,12 +743,12 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
             role="tab"
             aria-selected={on}
             onClick={() => onChange(t.value)}
-            className={`inline-flex h-9 flex-none items-center gap-2 rounded-full px-4 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ${on ? "bg-ink text-paper" : "bg-panel text-ink-muted hover:bg-line hover:text-ink"}`}
+            className={`inline-flex h-9 flex-none items-center gap-2 rounded-full px-4 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ${on ? "bg-brand text-on-brand" : "bg-panel text-ink-muted hover:bg-line hover:text-ink"}`}
           >
             {t.icon}
             {t.label}
             {t.count !== undefined && t.count > 0 && (
-              <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${on ? "bg-paper text-ink" : "bg-ink text-paper"}`}>{t.count}</span>
+              <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${on ? "bg-paper text-ink" : "bg-brand text-on-brand"}`}>{t.count}</span>
             )}
           </button>
         );
@@ -793,7 +793,7 @@ export function GroupedNavTabs({
                   key={t.id}
                   href={t.href}
                   aria-current={on ? "page" : undefined}
-                  className={`inline-flex h-8 flex-none items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-[background-color,color] duration-150 pointer-coarse:h-9 ${on ? "bg-ink text-paper" : "text-ink-muted hover:bg-paper/70 hover:text-ink"}`}
+                  className={`inline-flex h-8 flex-none items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-[background-color,color] duration-150 pointer-coarse:h-9 ${on ? "bg-brand text-on-brand" : "text-ink-muted hover:bg-paper/70 hover:text-ink"}`}
                 >
                   {t.icon}
                   {t.label}
@@ -836,7 +836,7 @@ export function SwitchButton({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 flex-none rounded-full transition-colors duration-150 disabled:opacity-50 ${checked ? "bg-ink" : "bg-line-strong"}`}
+      className={`relative h-6 w-11 flex-none rounded-full transition-colors duration-150 disabled:opacity-50 ${checked ? "bg-brand" : "bg-line-strong"}`}
     >
       <span
         aria-hidden="true"

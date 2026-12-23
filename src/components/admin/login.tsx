@@ -89,7 +89,7 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo size={96} eager flap className="[@media(max-height:860px)]:size-18" />
           <BrandName wordSize="1.15rem" eyebrowSize=".62rem" className="items-center text-ink" />
-          <h1 id="lg-title" className="mt-3 text-[26px] leading-tight font-bold tracking-[-0.03em] [@media(max-height:860px)]:mt-1">
+          <h1 id="lg-title" className="mt-3 font-title text-[30px] leading-tight [@media(max-height:860px)]:mt-1">
             Bienvenido al panel
           </h1>
           <p className="text-[14.5px] text-balance text-ink-muted [@media(max-height:640px)]:hidden">Accede con tu cuenta para gestionar reservas.</p>

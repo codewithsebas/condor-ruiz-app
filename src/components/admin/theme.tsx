@@ -64,7 +64,7 @@ export function ThemeEditor({ theme, saved, onChange }: { theme: SiteTheme; save
                     type="button"
                     aria-pressed={on}
                     onClick={() => onChange({ ...p.theme })}
-                    className={`flex h-full w-full flex-col gap-2 rounded-[18px] border p-2 text-left transition-[border-color,box-shadow,background-color] duration-150 ${on ? "border-ink bg-paper ring-4 ring-ink/10" : "border-transparent bg-canvas/60 hover:border-line-strong"}`}
+                    className={`flex h-full w-full flex-col gap-2 rounded-[18px] border p-2 text-left transition-[border-color,box-shadow,background-color] duration-150 ${on ? "border-brand bg-paper ring-4 ring-ink/10" : "border-transparent bg-canvas/60 hover:border-line-strong"}`}
                   >
                     <Swatches t={p.theme} />
                     <span className="flex flex-col gap-0.5 px-0.5 pb-0.5">

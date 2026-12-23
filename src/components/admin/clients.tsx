@@ -167,7 +167,7 @@ export function ClientList() {
           <p className="text-[13px] font-medium text-ink-muted">
             Cada cliente se identifica por su documento; su historial y la valoración del equipo están en su ficha
           </p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.clientes.label}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.clientes.label}</h1>
         </div>
         {active && (
           <Button size="sm" variant="ghost" icon={<CloseIcon size={14} />} onClick={clear}>
@@ -642,7 +642,7 @@ function ClientFile({ c }: { c: ClientSummary }) {
                       role="radio"
                       aria-checked={on}
                       onClick={() => set({ trust: t })}
-                      className={`rounded-full ${on ? "" : "border border-line-strong px-2.5 py-0.5 text-[12px] leading-[1.5] font-semibold text-ink-muted transition-colors hover:border-ink hover:text-ink"}`}
+                      className={`rounded-full ${on ? "" : "border border-line-strong px-2.5 py-0.5 text-[12px] leading-[1.5] font-semibold text-ink-muted transition-colors hover:border-brand hover:text-ink"}`}
                     >
                       {on ? (
                         <Badge tone={TRUST[t].tone} icon={<CheckIcon size={11} />}>
@@ -685,7 +685,7 @@ function ClientFile({ c }: { c: ClientSummary }) {
                   key={t}
                   type="button"
                   onClick={() => addTag(t)}
-                  className="rounded-full border border-dashed border-line-strong px-2.5 py-0.5 text-[12px] text-ink-muted transition-colors hover:border-ink hover:text-ink"
+                  className="rounded-full border border-dashed border-line-strong px-2.5 py-0.5 text-[12px] text-ink-muted transition-colors hover:border-brand hover:text-ink"
                 >
                   + {t}
                 </button>

@@ -156,7 +156,7 @@ export function CabinList() {
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-muted">Lo que ves aquí es lo que se ofrece en el sitio, en el mismo orden</p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.cabanas.label}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.cabanas.label}</h1>
         </div>
         <Link href={paths.nuevaCabana} data-tour="new-cabin" className={buttonClass("primary")}>
           <PlusIcon size={14} />
@@ -243,7 +243,7 @@ export function CabinList() {
                   )}
                   <span className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                     <span
-                      className="grid size-7 place-items-center rounded-full bg-ink text-[12px] font-semibold text-paper shadow-panel"
+                      className="grid size-7 place-items-center rounded-full bg-brand text-[12px] font-semibold text-on-brand shadow-panel"
                       title="Orden en el sitio"
                     >
                       {i + 1}
@@ -751,7 +751,7 @@ export function CabinEditor({ id }: { id?: string }) {
                   key={s}
                   type="button"
                   onClick={() => addFeature(s)}
-                  className="rounded-full border border-dashed border-line-strong px-2.5 py-0.5 text-[12.5px] text-ink-muted transition-colors hover:border-ink hover:text-ink"
+                  className="rounded-full border border-dashed border-line-strong px-2.5 py-0.5 text-[12.5px] text-ink-muted transition-colors hover:border-brand hover:text-ink"
                 >
                   + {s}
                 </button>

@@ -201,7 +201,7 @@ const STEPS: Step[] = [
     title: "Ver el calendario",
     text: "La ocupación de cada cabaña, día por día.",
     points: [
-      "Cambia entre fin de semana, semana o mes, y filtra por cabaña.",
+      "Cambia entre fin de semana, semana o mes, y filtra por cabaña. Con las flechas pasas de quincena en quincena, también entre meses.",
       "Cada barra es una reserva: tócala para ver el detalle. Las rayadas están sin abono.",
       "Arriba de cada tipo ves cuántas cabañas quedan libres y el precio de la noche.",
     ],
@@ -560,7 +560,7 @@ function Tour({ onDone }: { onDone: () => void }) {
             {steps.map((s, k) => (
               <span
                 key={s.target}
-                className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ease-out ${k === i ? "w-5 bg-ink" : "w-1.5 bg-line-strong"}`}
+                className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ease-out ${k === i ? "w-5 bg-brand" : "w-1.5 bg-line-strong"}`}
               />
             ))}
           </div>

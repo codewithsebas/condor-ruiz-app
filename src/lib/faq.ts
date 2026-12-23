@@ -1,6 +1,6 @@
 // Preguntas frecuentes de la portada. Las respuestas salen de lo publicado en el panel (servicios, políticas, abono,
 // ubicación y cabañas), así no se contradicen con el resto del sitio: si un servicio se oculta, su pregunta no sale.
-import { HOLD_HOURS } from "@/lib/payments";
+import { WEB_HOLD_HOURS } from "@/lib/payments";
 import type { Cabin, Policy } from "@/lib/config";
 import type { SiteConfig, SiteService, SiteTexts } from "@/lib/site";
 
@@ -23,7 +23,7 @@ export function faqOf({ site, texts, services, cabins }: { site: SiteConfig; tex
     },
     {
       q: "¿Cómo aparto mi cabaña?",
-      a: `Reserva en línea y la apartamos durante ${HOLD_HOURS} horas (como máximo, hasta el final de tu día de llegada). Para confirmarla, paga en ese plazo el abono del ${site.depositPct} % o el valor total.`,
+      a: `Reserva en línea y la apartamos durante ${WEB_HOLD_HOURS} horas (como máximo, hasta el final de tu día de llegada). Para confirmarla, paga en ese plazo el abono del ${site.depositPct} % o el valor total.`,
     },
   ];
   return out.filter((x): x is Policy => !!x);

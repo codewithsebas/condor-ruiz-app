@@ -9,6 +9,7 @@ import { touches, useAvailabilitySync, type AvailabilityChanges } from "@/lib/cl
 import { config, isMockApi, type CabinTypeId } from "@/lib/config";
 import { inviteOf, type BookingInvite } from "@/lib/booking-link";
 import { addDays, cop, fmtDate, fmtLong, isISO, monthStart, nightsBetween, plural, todayISO, wa } from "@/lib/format";
+import { WEB_HOLD_HOURS } from "@/lib/payments";
 import { saveLastReservation } from "@/lib/client/last-reservation";
 import type { Availability, CabinType, DocType, FieldErrors, PublicReservation, ReservationInput } from "@/lib/types";
 import { GiftIcon, PawIcon, UsersIcon, WhatsAppIcon } from "@/components/ui/icons";
@@ -1527,7 +1528,7 @@ function Wizard() {
                 )}
               </div>
               <p className="rounded-lg bg-surface px-5 py-4 text-[.92rem] font-semibold">
-                {`${guided ? "Al enviar tus datos, tu cabaña queda apartada 24 horas para que pagues" : "Al enviar, apartamos tu cabaña durante 24 horas"} (como máximo, hasta el final de tu día de llegada). Paga el abono en ese plazo y envíanos el comprobante para confirmarla; si no, la cabaña queda libre.`}
+                {`${guided ? "Al enviar tus datos, tu cabaña queda apartada" : "Al enviar, apartamos tu cabaña"} ${WEB_HOLD_HOURS} horas para que pagues (como máximo, hasta el final de tu día de llegada). Paga el abono en ese plazo y envíanos el comprobante para confirmarla; si no, la cabaña queda libre.`}
               </p>
               <div className="flex flex-wrap justify-between gap-3">
                 <button type="button" onClick={back} disabled={submitting} className={backBtn}>
@@ -1563,7 +1564,7 @@ function Wizard() {
             <strong className="text-[1.8rem] leading-tight font-bold tabular-nums">{sumTotal}</strong>
             <span className="text-[.86rem]">{depositLine}</span>
           </div>
-          <p className="text-[.8rem] text-on-dark-muted">{`${guided ? "Al enviar tus datos tienes 24 horas para pagar." : "Al reservar apartamos tu cabaña 24 horas."} La reserva se confirma cuando recibimos el abono del ${c.depositPct} % o el total.`}</p>
+          <p className="text-[.8rem] text-on-dark-muted">{`Al ${guided ? "enviar tus datos" : "reservar"} tienes ${WEB_HOLD_HOURS} horas para pagar; si no, la cabaña queda libre. La reserva se confirma cuando recibimos el abono del ${c.depositPct} % o el total.`}</p>
         </aside>
       </div>
 

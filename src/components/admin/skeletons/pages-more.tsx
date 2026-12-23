@@ -83,7 +83,7 @@ function CabinRowSk({ i }: { i: number }) {
       <div className="relative aspect-[16/10] md:aspect-auto md:min-h-[220px]">
         <Block className="absolute inset-0" />
         <span className="absolute top-3 left-3 flex gap-1.5">
-          <span className="grid size-7 place-items-center rounded-full bg-ink text-[12px] font-semibold text-paper">{i + 1}</span>
+          <span className="grid size-7 place-items-center rounded-full bg-brand text-[12px] font-semibold text-on-brand">{i + 1}</span>
           <span className="h-[22px] w-14 rounded-full bg-paper/80" />
         </span>
       </div>
@@ -323,7 +323,7 @@ export function RatesSkeleton() {
               {["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"].map((d, i) => (
                 <span
                   key={d}
-                  className={`grid size-8 place-items-center rounded-full text-[12.5px] font-semibold ${i === 4 || i === 5 ? "bg-ink text-paper" : "text-ink-muted"}`}
+                  className={`grid size-8 place-items-center rounded-full text-[12.5px] font-semibold ${i === 4 || i === 5 ? "bg-brand text-on-brand" : "text-ink-muted"}`}
                 >
                   {d}
                 </span>
@@ -700,7 +700,7 @@ export function ContentSkeleton({ section }: { section: ContentSectionId }) {
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-muted">Edita y mira al lado cómo va quedando la página antes de publicarla</p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.contenido.label}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.contenido.label}</h1>
         </div>
         <Block className="h-[31px] w-[132px] rounded-full" />
       </header>
@@ -712,7 +712,7 @@ export function ContentSkeleton({ section }: { section: ContentSectionId }) {
               {CONTENT_SECTIONS.filter((x) => x.group === g).map((x) => (
                 <span
                   key={x.id}
-                  className={`inline-flex h-8 flex-none items-center rounded-full px-3 text-[13px] font-semibold whitespace-nowrap pointer-coarse:h-9 ${x.id === section ? "bg-ink text-paper" : "text-ink-muted"}`}
+                  className={`inline-flex h-8 flex-none items-center rounded-full px-3 text-[13px] font-semibold whitespace-nowrap pointer-coarse:h-9 ${x.id === section ? "bg-brand text-on-brand" : "text-ink-muted"}`}
                 >
                   {x.label}
                 </span>
@@ -730,7 +730,7 @@ export function ContentSkeleton({ section }: { section: ContentSectionId }) {
                 {CONTENT_SECTIONS.filter((x) => x.group === g).map((x) => (
                   <span
                     key={x.id}
-                    className={`flex items-center gap-2.5 rounded-full px-3 py-2 text-[13px] font-medium ${x.id === section ? "bg-ink text-paper" : "text-ink"}`}
+                    className={`flex items-center gap-2.5 rounded-full px-3 py-2 text-[13px] font-medium ${x.id === section ? "bg-brand text-on-brand" : "text-ink"}`}
                   >
                     <span className={`size-4 flex-none rounded-[5px] ${x.id === section ? "bg-paper/40" : "bg-ink/10"}`} />
                     <span className="min-w-0 flex-1 truncate">{x.label}</span>

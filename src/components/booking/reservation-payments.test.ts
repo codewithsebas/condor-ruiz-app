@@ -46,6 +46,22 @@ const renderFlow = (amount: "deposit" | "total", qr = "https://x/qr.webp") =>
   );
 
 describe("Mi reserva · cómo pagar", () => {
+  it("avisa cuánto queda: 2 horas por la web; con más tiempo, solo la cuenta", () => {
+    const stage = (hours: number) =>
+      renderToStaticMarkup(
+        createElement(
+          Provider,
+          { content: defaultContent, cabins: [] },
+          createElement(PaymentStage, { r: { ...r, depositDueAt: new Date(Date.now() + hours * 36e5).toISOString() }, onRefresh: () => {} }),
+        ),
+      );
+    expect(stage(1.5)).toContain("Tienes máximo 2 horas para pagar");
+    expect(stage(1.5)).toMatch(/expira en .*1 h 30 min/);
+    expect(stage(20)).not.toContain("máximo 2 horas");
+    expect(stage(20)).toMatch(/expira en .*20 h 00 min/);
+    expect(stage(-1)).toContain("El tiempo para pagar terminó");
+  });
+
   it("primero pregunta cuánto pagar: abono, total u otro valor", () => {
     const html = render({ instructions: "Bancolombia · Ahorros 123", key: "@condordelruiz" });
     expect(html).toContain("¿Cuánto vas a pagar?");

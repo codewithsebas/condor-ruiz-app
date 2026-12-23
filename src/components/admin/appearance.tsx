@@ -123,7 +123,7 @@ export function ThemeSwitch() {
             role="radio"
             aria-checked={on}
             onClick={() => setPref(o.value)}
-            className={`inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-semibold transition-colors duration-150 ${on ? "bg-ink text-paper" : "text-ink-muted hover:text-ink"}`}
+            className={`inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-semibold transition-colors duration-150 ${on ? "bg-brand text-on-brand" : "text-ink-muted hover:text-ink"}`}
           >
             <Icon size={15} />
             <span className="truncate">{o.label}</span>

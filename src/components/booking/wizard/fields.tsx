@@ -4,8 +4,9 @@ import { type ReactNode } from "react";
 import { LINK_HOLD_HOURS } from "@/lib/booking-link";
 import { fmtLeft, useServerNow } from "@/lib/client/server-now";
 import { dateOf, fmtClock, fmtDate, period } from "@/lib/format";
+import { DeadlineBox } from "@/components/booking/deadline-box";
 import { PhotoSlot } from "@/components/site/photo-slot";
-import { ClockIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
+import { MinusIcon, PlusIcon } from "@/components/ui/icons";
 
 export function Field({
   id,
@@ -130,26 +131,19 @@ export function InviteCard({
 export function LinkDeadline({ until, serverNow }: { until?: string; serverNow?: string }) {
   const now = useServerNow(serverNow, !!until);
   const left = until ? Date.parse(until) - now : 0;
+  if (!until || left <= 0)
+    return (
+      <DeadlineBox title="Este enlace ya venció">La cabaña sigue libre por ahora. Envía tus datos cuanto antes: otra persona puede reservarla.</DeadlineBox>
+    );
   return (
-    <div className="flex items-start gap-3 rounded-sm bg-[color-mix(in_srgb,var(--color-highlight)_32%,var(--color-card))] px-3.5 py-3">
-      <ClockIcon size={20} className="mt-0.5 flex-none" />
-      <div className="min-w-0">
-        {until && left > 0 ? (
-          <>
-            <p className="text-[1.05rem] font-bold">
-              Este enlace vence en <span className="whitespace-nowrap tabular-nums">{fmtLeft(left)}</span>
-            </p>
-            <p className="text-[.9rem]">
-              {`Dura ${LINK_HOLD_HOURS} horas: la cabaña es tuya hasta el ${period(`${fmtDate(dateOf(until)).toLowerCase()}, ${fmtClock(until)}`)} Envía tus datos antes o las fechas quedan libres para otros huéspedes.`}
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="text-[1.05rem] font-bold">Este enlace ya venció</p>
-            <p className="text-[.9rem]">La cabaña sigue libre por ahora. Envía tus datos cuanto antes: otra persona puede reservarla.</p>
-          </>
-        )}
-      </div>
-    </div>
+    <DeadlineBox
+      title={
+        <>
+          Este enlace vence en <span className="whitespace-nowrap tabular-nums">{fmtLeft(left)}</span>
+        </>
+      }
+    >
+      {`Dura ${LINK_HOLD_HOURS} horas: la cabaña es tuya hasta el ${period(`${fmtDate(dateOf(until)).toLowerCase()}, ${fmtClock(until)}`)} Envía tus datos antes o las fechas quedan libres para otros huéspedes.`}
+    </DeadlineBox>
   );
 }

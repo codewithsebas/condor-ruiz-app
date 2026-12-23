@@ -16,7 +16,7 @@ export type BookingInvite = BookingLink & { k: string };
 export const LINK_REASON = "Enlace de reserva";
 export const isLinkHold = (b: Pick<Block, "reason">) => b.reason === LINK_REASON;
 // Horas que tiene el huésped para enviar sus datos, sin pasar del final del día de llegada. Al enviarlos empieza el plazo
-// normal para pagar el abono (HOLD_HOURS).
+// para pagar el abono de una reserva hecha por la web (WEB_HOLD_HOURS).
 export const LINK_HOLD_HOURS = 2;
 export const linkHeldUntil = (b: Pick<Block, "from" | "createdAt">) => (b.createdAt ? holdUntil(b.from, b.createdAt, LINK_HOLD_HOURS) : null);
 // El bloqueo guarda la última noche; el enlace, el día de salida.

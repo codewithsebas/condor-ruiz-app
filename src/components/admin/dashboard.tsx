@@ -91,9 +91,7 @@ export function Dashboard() {
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-muted first-letter:uppercase">{fmtFullDate(today)}</p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">
-            {`${greeting(now)}, ${callName(displayName(data.me))}`}
-          </h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{`${greeting(now)}, ${callName(displayName(data.me))}`}</h1>
         </div>
         <div className="flex items-center gap-2">
           <Link href={paths.calendario()} aria-label="Abrir el calendario" data-gesture="calendar" {...calTip} className={iconButtonClass("secondary")}>
@@ -553,7 +551,7 @@ function Occupancy() {
           {days.map((d, i) => (
             <span key={d.day} className="flex flex-1 justify-center">
               {i >= SPAN && d.arrivals > 0 && (
-                <span className="grid aspect-square w-full max-w-4 place-items-center rounded-full bg-ink text-[9.5px] font-semibold text-paper tabular-nums">
+                <span className="grid aspect-square w-full max-w-4 place-items-center rounded-full bg-brand text-[9.5px] font-semibold text-on-brand tabular-nums">
                   {d.arrivals}
                 </span>
               )}
@@ -577,7 +575,7 @@ function Occupancy() {
             Ocupación por noche (lo que viene, punteado)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-full bg-ink" />
+            <span aria-hidden="true" className="size-2.5 rounded-full bg-brand" />
             Número de llegadas del día
           </span>
         </figcaption>

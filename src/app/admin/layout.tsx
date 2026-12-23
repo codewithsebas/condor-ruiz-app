@@ -16,8 +16,8 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Panel Cóndor", statusBarStyle: "default" },
 };
 
-// La barra del navegador en el celular toma el gris del fondo del panel.
-export const viewport: Viewport = { themeColor: "#eef0f2" };
+// La barra del navegador en el celular toma el color del fondo del panel.
+export const viewport: Viewport = { themeColor: "#e6eef2" };
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (

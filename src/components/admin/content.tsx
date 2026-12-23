@@ -266,7 +266,7 @@ export function ContentLayout({ children }: { children: ReactNode }) {
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-muted">Edita y mira al lado cómo va quedando la página antes de publicarla</p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.contenido.label}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.contenido.label}</h1>
         </div>
         <span
           className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium ring-1 ring-inset ${dirty ? "bg-warning-soft text-warning ring-warning/20" : "bg-success-soft text-success ring-success/20"}`}
@@ -358,7 +358,7 @@ function SectionIndex({ current, counts, changed }: { current: ContentSectionId 
                   key={x.id}
                   href={paths.contenido(x.id)}
                   aria-current={on ? "page" : undefined}
-                  className={`flex items-center gap-2.5 rounded-full px-3 py-2 text-[13px] font-medium transition-colors ${on ? "bg-ink text-paper" : "text-ink hover:bg-panel"}`}
+                  className={`flex items-center gap-2.5 rounded-full px-3 py-2 text-[13px] font-medium transition-colors ${on ? "bg-brand text-on-brand" : "text-ink hover:bg-panel"}`}
                 >
                   <span aria-hidden="true" className={on ? "text-paper" : "text-ink-muted"}>
                     {ICONS[x.id]}

@@ -380,7 +380,7 @@ export function ImportView() {
               }}
               onDragLeave={() => setOver(false)}
               onDrop={onDrop}
-              className={`flex flex-col items-center justify-center gap-3 rounded-[20px] border-2 border-dashed px-6 py-14 text-center transition-colors ${over ? "border-ink bg-paper" : "border-line-strong bg-paper/40"}`}
+              className={`flex flex-col items-center justify-center gap-3 rounded-[20px] border-2 border-dashed px-6 py-14 text-center transition-colors ${over ? "border-brand bg-paper" : "border-line-strong bg-paper/40"}`}
             >
               <span aria-hidden="true" className="grid size-14 place-items-center rounded-full bg-green text-ink">
                 {phase.kind === "reading" ? <Spinner size={22} /> : <SpreadsheetIcon size={24} />}
@@ -590,7 +590,10 @@ export function ImportView() {
               </p>
               {progress && (
                 <div className="mt-2 h-2 w-full max-w-[360px] overflow-hidden rounded-full bg-ink/8">
-                  <div className="h-full rounded-full bg-ink transition-[width] duration-300" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                  <div
+                    className="h-full rounded-full bg-brand transition-[width] duration-300"
+                    style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                  />
                 </div>
               )}
             </div>
@@ -623,7 +626,7 @@ function Results({ results, onAgain }: { results: { ok: ImportResult[]; failed: 
         }
         actions={
           <>
-            <Link href={paths.reservas()} className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper">
+            <Link href={paths.reservas()} className="inline-flex h-8 items-center rounded-full bg-brand px-3.5 text-[13px] font-semibold text-on-brand">
               Ver reservas
             </Link>
             <Button size="sm" onClick={onAgain}>

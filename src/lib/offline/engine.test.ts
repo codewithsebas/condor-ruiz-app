@@ -237,6 +237,76 @@ describe("compactar", () => {
   });
 });
 
+describe("recargar a mano", () => {
+  it("no espera al siguiente reintento", async () => {
+    const srv = fakeServer();
+    const { engine } = await start(srv, false);
+    await engine.mutate("block.delete", { id: "b1" });
+    srv.state.respond = () => ({ status: 500, data: { error: "SERVER_ERROR" } });
+    await engine.probe();
+    expect([srv.calls.length, engine.status.pending]).toEqual([1, 1]);
+    srv.state.respond = () => ({ status: 200, data: [] });
+    await engine.probe();
+    expect([srv.calls.length, engine.status.pending]).toEqual([1, 1]);
+    await engine.retryNow();
+    expect([srv.calls.length, engine.status.pending]).toEqual([2, 0]);
+  });
+});
+
+describe("orden del menú", () => {
+  const item = (id: string, sort: number) => ({ id, name: id, description: "", price: 0, visible: true, sort, version: 1 });
+  const names = (e: SyncEngine) => e.data.menu.map((m) => m.name);
+  const withMenu = (srv: ReturnType<typeof fakeServer>) => {
+    srv.state.pullRows = { upserts: { menu: ["Pan", "Café", "Agua"].map((id, i) => ({ key: id, row: item(id, i + 1) })) }, deletes: {} };
+  };
+
+  it("un cambio por revisar no devuelve la posición de antes", async () => {
+    const srv = fakeServer();
+    const { engine } = await start(srv);
+    withMenu(srv);
+    await engine.sync();
+    // Se hizo sin conexión y el servidor lo rechaza: queda por revisar.
+    srv.state.offline = true;
+    await engine.mutate("menu.update", { ...item("Pan", 1), price: 2000 });
+    srv.state.offline = false;
+    srv.state.respond = (c) => (c.req.method === "PUT" ? { status: 422, data: { error: "VALIDATION_ERROR" } } : { status: 200, data: [] });
+    await engine.probe();
+    expect(engine.status.conflicts).toBe(1);
+
+    await engine.mutate("menu.reorder", { order: ["Café", "Agua", "Pan"] });
+    await engine.sync();
+    srv.state.pullRows = { upserts: { menu: [item("Café", 1), item("Agua", 2), item("Pan", 3)].map((row) => ({ key: row.id, row })) }, deletes: {} };
+    await engine.sync();
+    expect(engine.status.pending).toBe(0);
+    expect(names(engine)).toEqual(["Café", "Agua", "Pan"]);
+    expect(engine.data.menu[2].price).toBe(2000);
+  });
+
+  it("espera a que se cree lo nuevo, y mientras tanto se ve en su lugar", async () => {
+    const srv = fakeServer();
+    const { engine } = await start(srv);
+    withMenu(srv);
+    await engine.sync();
+    srv.state.offline = true;
+    await engine.mutate("menu.create", { name: "Huevos", description: "", price: 18000, visible: true });
+    srv.state.offline = false;
+    srv.state.respond = (c) => (c.req.method === "POST" ? { status: 422, data: { error: "VALIDATION_ERROR" } } : { status: 200, data: [] });
+    await engine.probe();
+    const id = engine.data.menu.find((m) => m.name === "Huevos")!.id;
+    await engine.mutate("menu.reorder", { order: [id, "Pan", "Café", "Agua"] });
+    await engine.sync();
+    expect(srv.calls.some((c) => c.req.method === "PATCH")).toBe(false);
+    expect(names(engine)).toEqual(["Huevos", "Pan", "Café", "Agua"]);
+
+    srv.state.respond = () => ({ status: 200, data: [] });
+    await engine.resolve(engine.list().find((o) => o.state === "conflict")!.opId, "retry");
+    await engine.sync();
+    expect(srv.calls.slice(-2).map((c) => c.req.method)).toEqual(["POST", "PATCH"]);
+    expect(srv.calls.at(-1)!.req.body).toEqual({ order: [id, "Pan", "Café", "Agua"] });
+    expect(engine.status.conflicts + engine.status.pending).toBe(0);
+  });
+});
+
 describe("sincronizar", () => {
   it("con conexión responde lo del servidor y el rechazo llega al formulario sin quedar en la cola", async () => {
     const srv = fakeServer();

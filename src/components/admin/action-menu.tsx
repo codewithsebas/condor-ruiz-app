@@ -9,6 +9,7 @@ import {
   DollarIcon,
   ChevronDownIcon,
   CloseIcon,
+  CoffeeIcon,
   LoginIcon,
   LogoutIcon,
   MoreIcon,
@@ -19,7 +20,7 @@ import {
 import { Popover, useLabelTip } from "@/components/ui/floating";
 import { buttonClass, iconButtonClass } from "@/components/admin/ui";
 
-export type ActionKind = "pay" | "checkin" | "checkout" | "reschedule" | "move" | "add_guests" | "adjust" | "cancel" | "cancel-group";
+export type ActionKind = "pay" | "checkin" | "checkout" | "reschedule" | "move" | "add_guests" | "adjust" | "breakfast" | "cancel" | "cancel-group";
 export type Action = { id: ActionKind; label: string; hint?: string; primary: boolean; danger: boolean; disabled?: string; run: () => void };
 
 // Icono y gesto (globals.css, [data-gesture]) de cada acción.
@@ -31,6 +32,7 @@ export const ACTION_ICON: Record<ActionKind, { icon: (size: number) => ReactNode
   move: { icon: (s) => <SwapIcon size={s} />, gesture: "checkin" },
   add_guests: { icon: (s) => <UserPlusIcon size={s} />, gesture: "checkin" },
   adjust: { icon: (s) => <PencilIcon size={s} />, gesture: "checkin" },
+  breakfast: { icon: (s) => <CoffeeIcon size={s} />, gesture: "checkin" },
   // Sin grupo, «Cancelar reserva»; en un grupo, la X es solo esta cabaña y el círculo tachado, todo el grupo.
   cancel: { icon: (s) => <CloseIcon size={s} />, gesture: "cancel" },
   "cancel-group": { icon: (s) => <BanIcon size={s} />, gesture: "cancel" },

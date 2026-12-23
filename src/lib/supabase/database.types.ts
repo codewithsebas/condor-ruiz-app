@@ -873,6 +873,46 @@ export type Database = {
           },
         ]
       }
+      menu_items: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          kind: string
+          name: string
+          price: number
+          sort: number
+          updated_at: string
+          version: number
+          visible: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: string
+          kind: string
+          name: string
+          price?: number
+          sort?: number
+          updated_at?: string
+          version?: number
+          visible?: boolean
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          kind?: string
+          name?: string
+          price?: number
+          sort?: number
+          updated_at?: string
+          version?: number
+          visible?: boolean
+        }
+        Relationships: []
+      }
       online_payments: {
         Row: {
           amount: number
@@ -1185,6 +1225,7 @@ export type Database = {
           addons: NonNullable<Json>
           adults: number
           balance_paid_at: string | null
+          breakfast: Json | null
           cabin_type_id: string
           channel: string
           check_in: string
@@ -1203,6 +1244,7 @@ export type Database = {
           decoration: NonNullable<Json>
           deposit_due_at: string
           deposit_paid_at: string | null
+          dinner: Json | null
           estimated_arrival: string
           external_ref: string | null
           group_code: string | null
@@ -1229,6 +1271,7 @@ export type Database = {
           addons?: NonNullable<Json>
           adults: number
           balance_paid_at?: string | null
+          breakfast?: Json | null
           cabin_type_id: string
           channel?: string
           check_in: string
@@ -1247,6 +1290,7 @@ export type Database = {
           decoration?: NonNullable<Json>
           deposit_due_at: string
           deposit_paid_at?: string | null
+          dinner?: Json | null
           estimated_arrival: string
           external_ref?: string | null
           group_code?: string | null
@@ -1272,6 +1316,7 @@ export type Database = {
           addons?: NonNullable<Json>
           adults?: number
           balance_paid_at?: string | null
+          breakfast?: Json | null
           cabin_type_id?: string
           channel?: string
           check_in?: string
@@ -1290,6 +1335,7 @@ export type Database = {
           decoration?: NonNullable<Json>
           deposit_due_at?: string
           deposit_paid_at?: string | null
+          dinner?: Json | null
           estimated_arrival?: string
           external_ref?: string | null
           group_code?: string | null

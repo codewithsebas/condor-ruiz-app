@@ -1,5 +1,5 @@
 // Cálculos del panel (clientes y finanzas) sobre los datos ya cargados. Funciones puras: sin red ni estado.
-import { ACTIVE_STATUSES, BLOCKING_STATUSES, channelBlocks, isBookingStay } from "@/lib/booking";
+import { ACTIVE_STATUSES, BLOCKING_STATUSES, busyBlocks, channelBlocks, isBookingStay } from "@/lib/booking";
 import { MS, addDays, dateOf, nightsBetween, parseISO } from "@/lib/format";
 import type { Block, CabinType, ChannelStay, ClientProfile, PaymentRecord, Reservation, ReservationStatus } from "@/lib/types";
 
@@ -240,6 +240,31 @@ export function finance(
 
 // Variación porcentual; null si no hay base para comparar.
 export const delta = (now: number, before: number) => (before > 0 ? ((now - before) / before) * 100 : now > 0 ? null : 0);
+
+/* ───────────── Ocupación de una noche ───────────── */
+
+// Cabañas con huéspedes una noche, sobre las que se podían vender. Un bloqueo (mantenimiento, uso propio) o un cierre de
+// Booking no es una estadía: esa cabaña no cuenta como ocupada ni como disponible, igual que en el calendario y en Finanzas.
+export function nightOccupancy(d: { reservations: Reservation[]; blocks: Block[]; channelStays?: ChannelStay[]; cabinTypes: CabinType[] }, night: string) {
+  const busy = new Set<string>();
+  const shut = new Set<string>();
+  const key = (x: { cabinTypeId: string; unit: number }) => `${x.cabinTypeId}:${x.unit}`;
+  const stays = (d.channelStays ?? []).filter(isBookingStay);
+  for (const r of d.reservations) if ([...ACTIVE_STATUSES, "completed"].includes(r.status) && r.checkIn <= night && night < r.checkOut) busy.add(key(r));
+  for (const s of stays) if (s.checkIn <= night && night < s.checkOut) busy.add(key(s));
+  for (const b of busyBlocks(d)) if (b.from <= night && night <= b.to && !busy.has(key(b))) shut.add(key(b));
+  const count = { busy: 0, blocked: 0, total: 0 };
+  for (const c of d.cabinTypes) {
+    if (!c.activa && !d.reservations.some((r) => r.cabinTypeId === c.id)) continue;
+    for (let unit = 1; unit <= c.units; unit++) {
+      const k = `${c.id}:${unit}`;
+      if (shut.has(k)) count.blocked++;
+      else count.total++;
+      if (busy.has(k)) count.busy++;
+    }
+  }
+  return { ...count, pc: count.total ? Math.round((count.busy / count.total) * 100) : 0 };
+}
 
 /* ───────────── Disponibilidad para los selectores de fecha ───────────── */
 

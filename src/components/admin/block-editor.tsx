@@ -81,10 +81,11 @@ export function BlockEditor({ initial, onClose }: { initial: BlockDraft; onClose
     setError("");
   };
 
-  // Choques en vivo: reservas activas y otros bloqueos en las unidades y fechas elegidas.
-  const clashes = d.from && d.to ? unitList.flatMap((u) => clashingReservations(data.reservations, d.type, u, d.from!, d.to!)) : [];
+  // Choques en vivo: reservas activas y otros bloqueos en las unidades y fechas elegidas. Mientras se guarda no se revisan: el
+  // bloqueo nuevo llega en vivo antes de la respuesta y chocaría consigo mismo.
+  const clashes = !busy && d.from && d.to ? unitList.flatMap((u) => clashingReservations(data.reservations, d.type, u, d.from!, d.to!)) : [];
   const overlaps =
-    d.from && d.to
+    !busy && d.from && d.to
       ? busyBlocks(data).filter((b) => b.id !== d.id && b.cabinTypeId === d.type && unitList.includes(b.unit) && b.from <= d.to! && d.from! <= b.to)
       : [];
   const marks = useMemo(

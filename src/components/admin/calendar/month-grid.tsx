@@ -12,6 +12,7 @@ import {
   type Unit,
   barColor,
   blocks,
+  dayBg,
   lastOfMonth,
   mondayOf,
   occupies,
@@ -38,7 +39,7 @@ export function MonthGrid({ month, rows, today, onPick }: { month: string; rows:
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[22px] bg-panel">
-      <div role="row" className="grid grid-cols-7 border-b border-line bg-canvas/70">
+      <div role="row" className="grid grid-cols-7 border-b border-(--cal-line) bg-canvas/70">
         {[1, 2, 3, 4, 5, 6, 0].map((wd) => (
           <div key={wd} role="columnheader" className="@container py-2 text-center">
             <DayName wd={wd} className="text-[11px] font-semibold tracking-[.04em] text-ink-muted uppercase" />
@@ -75,7 +76,8 @@ export function MonthGrid({ month, rows, today, onPick }: { month: string; rows:
                   ))}
                 </span>
               ))}
-              className={`@container flex min-w-0 flex-col gap-1.5 border-line p-1.5 text-left transition-colors hover:bg-canvas sm:p-2 ${i % 7 ? "border-l" : ""} ${i >= 7 ? "border-t" : ""} ${inMonth ? "" : "bg-canvas/50 text-ink-subtle"}`}
+              className={`@container flex min-w-0 flex-col gap-1.5 border-(--cal-line) p-1.5 text-left transition-[filter] hover:brightness-95 sm:p-2 ${i % 7 ? "border-l" : ""} ${i >= 7 ? "border-t" : ""} ${inMonth ? "" : "text-ink-subtle"}`}
+              style={{ background: inMonth || d === today ? dayBg(d, today) : "var(--color-canvas)" }}
             >
               <span className="flex items-center justify-between gap-1">
                 <span

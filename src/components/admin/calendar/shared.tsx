@@ -3,6 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MONTHS, WD, WD_FULL, WD_MIN, addDays, cop, fmtDate, nightsBetween, parseISO, plural, statusOf } from "@/lib/format";
 import { CHANNEL_NAME, cabinName, channelBlocks, isChannelBlock, isClosureBlock, isFromBooking } from "@/lib/booking";
+import { mealSummary } from "@/lib/meals";
 import { BookingIcon } from "@/components/ui/icons";
 import { pendingOf } from "@/lib/admin-metrics";
 import type { Block, CabinType, Reservation } from "@/lib/types";
@@ -52,8 +53,15 @@ export const fridayOf = (d: string) => {
   const wd = parseISO(d).getUTCDay();
   return addDays(d, wd === 0 ? -2 : wd === 6 ? -1 : 5 - wd);
 };
+// Fondo de cada día: azul claro y blanco intercalados, y hoy en salmón (colores en panel-theme.ts). La alternancia cuenta
+// días de corrido: sigue igual al pasar de quincena, de mes o de vista. `shade`: la fila de disponibilidad, algo más oscura.
+export const isBlueDay = (d: string) => Math.abs(nightsBetween("2026-01-01", d)) % 2 === 0;
+export function dayBg(d: string, today: string, shade = false): string {
+  const c = d === today ? "var(--cal-today)" : isBlueDay(d) ? "var(--cal-day)" : "var(--cal-day-alt)";
+  return shade ? `color-mix(in srgb, ${c} 93%, var(--color-ink))` : c;
+}
 export const BLOCK_BG =
-  "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-status-block) 32%, var(--color-panel)) 0 5px, color-mix(in srgb, var(--color-status-block) 14%, var(--color-panel)) 5px 10px)";
+  "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-status-block) 58%, var(--color-panel)) 0 5px, color-mix(in srgb, var(--color-status-block) 26%, var(--color-panel)) 5px 10px)";
 // Noches ocupadas en Booking.com: el azul oscuro de la marca (panel-theme.ts) con logo y texto en blanco. Es la
 // única barra oscura: así no se confunde con los pasteles de los estados (reprogramada es lavanda).
 export const BOOKING_BG = "var(--color-booking, #003b95)";
@@ -82,8 +90,8 @@ const BAR: Partial<Record<Reservation["status"], string>> = {
 };
 export const barColor = (status: Reservation["status"]) => BAR[status] ?? "var(--bar-completed)";
 
-// Estilo de cada estado: píldora del color del estado. Pendiente de abono = rayado y contorno (aún no asegurada: si no se
-// paga a tiempo, se libera). La línea de tiempo y la leyenda cambian ese contorno por su borde negro.
+// Estilo de cada estado: relleno del color del estado. Pendiente de abono = rayado y contorno (aún no asegurada: si no se
+// paga a tiempo, se libera). La línea de tiempo y la leyenda cambian ese contorno por el borde de todos los recuadros.
 export function barStyle(r: Pick<Reservation, "status">): CSSProperties {
   const c = barColor(r.status);
   if (r.status === "pending_deposit")
@@ -198,6 +206,7 @@ export function ReservationTip({ r, cabin }: { r: Reservation; cabin: string }) 
         {fmtDate(r.checkIn)} → {fmtDate(r.checkOut)} · {plural(nightsBetween(r.checkIn, r.checkOut), "noche", "noches")} ·{" "}
         {plural(r.adults + r.children, "huésped", "huéspedes")}
       </span>
+      {r.breakfast && <span>{`Desayuno: ${mealSummary(r.breakfast)}`}</span>}
       <span className="flex flex-wrap gap-x-3">
         <span>Total {cop(r.quote.total)}</span>
         {p.total > 0 && <span className="text-yellow">Pendiente {cop(p.total)}</span>}
@@ -257,14 +266,14 @@ export function BlockTip({ b, cabin }: { b: Block; cabin: string }) {
 
 /* ───────────── Leyenda (pie de la tabla) ───────────── */
 
-const LEGEND: { label: string; style: CSSProperties; bare?: boolean }[] = [
+const LEGEND: { label: string; style: CSSProperties }[] = [
   { label: "Confirmada", style: barStyle({ status: "confirmed" }) },
   { label: "Sin pagar (retenida)", style: barStyle({ status: "pending_deposit" }) },
   { label: "Reprogramada", style: barStyle({ status: "rescheduled" }) },
   { label: "En estadía", style: barStyle({ status: "checked_in" }) },
   { label: "Finalizada", style: barStyle({ status: "completed" }) },
-  { label: "Bloqueo", style: { background: BLOCK_BG }, bare: true },
-  { label: CHANNEL_NAME, style: { background: BOOKING_BG }, bare: true },
+  { label: "Bloqueo", style: { background: BLOCK_BG } },
+  { label: CHANNEL_NAME, style: { background: BOOKING_BG } },
 ];
 
 export function CalendarLegend() {
@@ -275,7 +284,7 @@ export function CalendarLegend() {
     >
       {LEGEND.map((l) => (
         <li key={l.label} className="inline-flex flex-none items-center gap-1.5 whitespace-nowrap">
-          <span aria-hidden="true" className={`h-3 w-5 rounded-full ${l.bare ? "" : "border border-ink"}`} style={{ ...l.style, boxShadow: undefined }} />
+          <span aria-hidden="true" className="h-3 w-5 rounded-[4px] border border-ink-subtle" style={{ ...l.style, boxShadow: undefined }} />
           {l.label}
         </li>
       ))}

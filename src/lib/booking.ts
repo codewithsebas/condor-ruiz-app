@@ -41,6 +41,7 @@ export const TRANSITIONS: Record<string, { from: ReservationStatus[]; to?: Reser
   adjust: { from: ["pending_deposit", "confirmed", "rescheduled", "checked_in"] },
   addons: { from: ["pending_deposit", "confirmed", "rescheduled", "checked_in"] },
   add_guests: { from: ["pending_deposit", "confirmed", "rescheduled", "checked_in"] },
+  breakfast: { from: ["pending_deposit", "confirmed", "rescheduled", "checked_in"] },
   extend_hold: { from: ["pending_deposit", "expired"] },
   note: { from: ["pending_deposit", "confirmed", "cancelled", "expired", "rescheduled", "checked_in", "completed"] },
   guest: { from: ["pending_deposit", "confirmed", "cancelled", "expired", "rescheduled", "checked_in", "completed"] },
@@ -842,6 +843,17 @@ export function clashingReservations<R extends Occupancy["reservations"][number]
 export function unitFree(occ: Occupancy, units: number, typeId: string, unit: number, ci: string, co: string, ignoreCode?: string) {
   for (let d = ci; d < co; d = addDays(d, 1)) if (!freeUnits(occ, units, typeId, d, ignoreCode).includes(unit)) return false;
   return true;
+}
+
+// Cabañas libres todas las noches y donde caben esas personas: lo que se propone cuando la elegida está ocupada.
+export function freeCabins(occ: Occupancy, cabins: { id: string; units: number; maxPersonas: number }[], ci: string, co: string, people: number) {
+  return cabins
+    .filter((c) => c.maxPersonas >= people)
+    .flatMap((c) =>
+      Array.from({ length: c.units }, (_, i) => i + 1)
+        .filter((u) => unitFree(occ, c.units, c.id, u, ci, co))
+        .map((unit) => ({ cabinTypeId: c.id, unit })),
+    );
 }
 
 // "Cabaña Familiar Grande" → "familiar-grande" (id de una cabaña nueva).

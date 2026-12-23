@@ -42,8 +42,10 @@ import { groupOf } from "@/lib/groups";
 import { sorted, unitsOf } from "@/lib/offline/data";
 import { holdUntil, manualPaymentNote, paymentParts, unpaidUntil } from "@/lib/payments";
 import { can, type Permission } from "@/lib/permissions";
+import { cleanMeal } from "@/lib/meals";
 import type { Decoration, SiteContent, SiteService } from "@/lib/site";
 import type {
+  MenuItem,
   AdminAction,
   AdminData,
   Bathroom,
@@ -255,6 +257,7 @@ const ACTION_LABEL: Record<string, string> = {
   note: "Nota",
   adjust: "Cambio de valor",
   addons: "Decoraciones",
+  breakfast: "Desayuno",
 };
 const ACTION_TARGET: Record<string, string> = { cancel: "cancelled", checkin: "checked_in", checkout: "completed" };
 
@@ -392,6 +395,7 @@ const reservationOps = {
       if (!TRANSITIONS[p.action]?.from.includes(r.status)) return err(422, "INVALID_TRANSITION", { status: r.status });
       if (p.action === "checkout" && !r.balancePaidAt && r.paid < r.quote.total) return err(422, "BALANCE_PENDING");
       if (p.action === "note" && !String(p.text ?? "").trim()) return err(400, "INVALID_BODY");
+      if (p.action === "breakfast" && cleanMeal(p.meal) === undefined) return err(400, "INVALID_BODY");
       if (p.action === "extend_hold") {
         if (Date.parse(unpaidUntil(r.checkIn)) <= now) return err(422, "HOLD_TOO_SHORT");
         if (r.status === "expired" && !freeUnitFor(d, r)) return err(409, "NO_AVAILABILITY");
@@ -463,6 +467,7 @@ const reservationOps = {
           // Nunca acorta uno más largo (como renew_hold).
           depositDueAt: [holdUntil(x.checkIn, op.occurredAt), x.status === "pending_deposit" ? x.depositDueAt : ""].sort().at(-1)!,
         }));
+      if (p.action === "breakfast") return updateReservation(d, p.code, (x) => ({ ...x, breakfast: p.meal }));
       if (p.action === "move") return updateReservation(d, p.code, (x) => ({ ...x, cabinTypeId: p.cabinTypeId, unit: p.unit }));
       if (p.action === "adjust") {
         const type = d.cabinTypes.find((t) => t.id === r.cabinTypeId);
@@ -1337,6 +1342,62 @@ const contentOps = {
     apply: (d, p) => withSite(d, { decorations: d.site.decorations.filter((s) => s.id !== p.id) }),
     result: (d) => d.site.decorations,
     family: { name: "decoration", role: "delete" },
+  } satisfies OpDef<{ id: string }>,
+  "menu.create": {
+    perm: "rates",
+    label: (p) => `Desayuno ${p.name}`,
+    entities: (p) => [`menu_items:${p.id}`],
+    prepare: (p, d) => ({ ...p, id: uuid(), sort: Math.max(0, ...(d.menu ?? []).map((m) => m.sort)) + 1 }),
+    request: (body) => ({ method: "POST", path: "/admin/menu", body }),
+    apply: (d, p) => ({ ...d, menu: sorted("menu", [...(d.menu ?? []).filter((m) => m.id !== p.id), p]) }),
+    result: (d) => d.menu ?? [],
+    family: { name: "menu", role: "create" },
+  } satisfies OpDef<MenuItem>,
+  "menu.update": {
+    perm: "rates",
+    label: (p) => `Desayuno ${p.name}`,
+    entities: (p) => [`menu_items:${p.id}`],
+    request: (body) => ({ method: "PUT", path: "/admin/menu", body }),
+    apply: (d, p) => ({
+      ...d,
+      menu: sorted(
+        "menu",
+        swap(
+          d.menu ?? [],
+          (m) => m.id === p.id,
+          // La posición la cambia solo menu.reorder: un cambio sin enviar (o por revisar) no devuelve la de antes.
+          (m) => ({ ...m, ...p, sort: m.sort }),
+        ),
+      ),
+    }),
+    result: (d) => d.menu ?? [],
+    family: { name: "menu", role: "update" },
+  } satisfies OpDef<MenuItem>,
+  "menu.reorder": {
+    perm: "rates",
+    label: () => "Orden de los desayunos",
+    // Lo que aún no está en el servidor (sin versión) tiene que crearse antes: si no, su lugar se perdería.
+    prepare: (p, d) => ({ order: p.order, waits: p.order.filter((id) => (d.menu ?? []).some((m) => m.id === id && m.version === undefined)) }),
+    entities: (p) => ["menuOrder", ...(p.waits ?? []).map((id) => `menu_items:${id}`)],
+    request: ({ order }) => ({ method: "PATCH", path: "/admin/menu", body: { order } }),
+    apply: (d, p) => ({
+      ...d,
+      menu: sorted(
+        "menu",
+        (d.menu ?? []).map((m) => (p.order.includes(m.id) ? { ...m, sort: p.order.indexOf(m.id) + 1 } : m)),
+      ),
+    }),
+    result: (d) => d.menu ?? [],
+    family: { name: "menuOrder", role: "update" },
+  } satisfies OpDef<{ order: string[]; waits?: string[] }>,
+  "menu.delete": {
+    perm: "rates",
+    label: () => "Eliminar del menú",
+    entities: (p) => [`menu_items:${p.id}`],
+    request: (p) => ({ method: "DELETE", path: "/admin/menu", query: { id: p.id } }),
+    apply: (d, p) => ({ ...d, menu: (d.menu ?? []).filter((m) => m.id !== p.id) }),
+    result: (d) => d.menu ?? [],
+    family: { name: "menu", role: "delete" },
   } satisfies OpDef<{ id: string }>,
   // Nunca lleva contraseña: cambiarla exige conexión (api.ts).
   "profile.save": {

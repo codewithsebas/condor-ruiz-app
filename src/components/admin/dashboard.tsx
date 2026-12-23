@@ -17,14 +17,13 @@ import {
   LogoutIcon,
   MoonIcon,
   PlusIcon,
-  RefreshIcon,
   UserPlusIcon,
   UsersIcon,
   WalletIcon,
   WhatsAppIcon,
 } from "@/components/ui/icons";
-import { balanceDue, buildClients, delta, paymentState, paymentsOf, pendingOf, recordsByCode, valueOf } from "@/lib/admin-metrics";
-import { BLOCKING_STATUSES, CHANNEL_NAME, busyBlocks, isBookingStay, isFromBooking } from "@/lib/booking";
+import { balanceDue, buildClients, delta, nightOccupancy, paymentState, paymentsOf, pendingOf, recordsByCode, valueOf } from "@/lib/admin-metrics";
+import { CHANNEL_NAME, isBookingStay, isFromBooking } from "@/lib/booking";
 import { MONTHS, MS, addDays, cop, countdown, fmtDate, fmtFullDate, nightsBetween, parseISO, plural, waTo } from "@/lib/format";
 import type { AdminData, ChannelStay, Reservation } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
@@ -36,9 +35,8 @@ import { NewReservationDialog } from "@/components/admin/new-reservation";
 import { BookingStayDialog } from "@/components/admin/booking-stay";
 import { paths } from "@/components/admin/routes";
 import { ARRIVING, DEPARTING } from "@/components/admin/shared";
-import { Badge, Button, EmptyState, IconButton, ModalPresence, Segmented, buttonClass, enter, iconButtonClass } from "@/components/admin/ui";
-
-type Data = ReturnType<typeof useAdmin>["data"];
+import { Badge, Button, EmptyState, ModalPresence, Segmented, buttonClass, enter, iconButtonClass } from "@/components/admin/ui";
+import { ReloadButton } from "@/components/admin/sync";
 
 // Noches de Booking que aún no tienen los datos del huésped: no son reservas del panel, pero alguien llega, está o sale.
 // Las ya completadas son reservas (las cuenta `reservations`); los ecos del propio panel no cuentan.
@@ -46,19 +44,8 @@ const bookingStays = (d: Pick<AdminData, "channelStays">) => (d.channelStays ?? 
 
 /* ───────────── Cálculos ───────────── */
 
-function occupancy(d: Data, date: string) {
-  let busy = 0;
-  let total = 0;
-  for (const c of d.cabinTypes) {
-    if (!c.activa && !d.reservations.some((r) => r.cabinTypeId === c.id)) continue;
-    total += c.units;
-    const set = new Set<number>();
-    d.reservations.forEach((r) => r.cabinTypeId === c.id && BLOCKING_STATUSES.includes(r.status) && r.checkIn <= date && date < r.checkOut && set.add(r.unit));
-    busyBlocks(d).forEach((b) => b.cabinTypeId === c.id && b.from <= date && date <= b.to && set.add(b.unit));
-    busy += set.size;
-  }
-  return { busy, total, pc: total ? Math.round((busy / total) * 100) : 0 };
-}
+// Las bloqueadas no cuentan en la ocupación: se dicen aparte.
+const blockedText = (n: number) => (n ? ` · ${plural(n, "bloqueada", "bloqueadas")}` : "");
 
 // Reservas concretadas (el abono se pagó).
 const SECURED = ["confirmed", "rescheduled", "checked_in", "completed"];
@@ -92,19 +79,12 @@ const DELAY = 420;
 /* ───────────── Página ───────────── */
 
 export function Dashboard() {
-  const { data, today, now, reload } = useAdmin();
+  const { data, today, now } = useAdmin();
   const [creating, setCreating] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const calTip = useLabelTip("Abrir el calendario");
   const R = data.reservations;
   const arr = R.filter((r) => r.checkIn === today && ARRIVING.includes(r.status));
   const dep = R.filter((r) => r.checkOut === today && DEPARTING.includes(r.status));
-
-  const refresh = async () => {
-    setRefreshing(true);
-    await reload();
-    setRefreshing(false);
-  };
 
   return (
     <>
@@ -116,12 +96,10 @@ export function Dashboard() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <IconButton label="Actualizar los datos" variant="secondary" data-gesture="refresh" onClick={refresh} disabled={refreshing}>
-            <RefreshIcon size={17} className={refreshing ? "animate-spin-fast" : ""} />
-          </IconButton>
           <Link href={paths.calendario()} aria-label="Abrir el calendario" data-gesture="calendar" {...calTip} className={iconButtonClass("secondary")}>
             <CalendarIcon size={17} />
           </Link>
+          <ReloadButton place="page" />
           <Button variant="primary" data-tour="new-reservation" icon={<PlusIcon size={14} />} onClick={() => setCreating(true)}>
             Nueva reserva
           </Button>
@@ -163,7 +141,7 @@ export function Dashboard() {
 // noche y lo que falta por cobrar.
 function Pulse({ arr, dep }: { arr: Reservation[]; dep: Reservation[] }) {
   const { data, today } = useAdmin();
-  const tonight = occupancy(data, today);
+  const tonight = nightOccupancy(data, today);
   const inHouse = data.reservations.filter((r) => r.status === "checked_in");
   const guests = inHouse.reduce((n, r) => n + r.adults + r.children, 0);
   const stays = bookingStays(data);
@@ -227,7 +205,7 @@ function Pulse({ arr, dep }: { arr: Reservation[]; dep: Reservation[] }) {
         >
           <span className="block h-full rounded-full" style={{ width: `${fill}%`, background: "var(--color-chart-a)" }} />
         </div>
-        <p className="text-[11.5px] text-ink-subtle">{`${tonight.busy} de ${plural(tonight.total, "cabaña ocupada", "cabañas ocupadas")}`}</p>
+        <p className="text-[11.5px] text-ink-subtle">{`${tonight.busy} de ${plural(tonight.total, "cabaña ocupada", "cabañas ocupadas")}${blockedText(tonight.blocked)}`}</p>
       </div>
     </section>
   );
@@ -482,7 +460,7 @@ function Occupancy() {
     const day = addDays(today, i - SPAN);
     return {
       day,
-      ...occupancy(data, day),
+      ...nightOccupancy(data, day),
       arrivals:
         data.reservations.filter((r) => r.checkIn === day && ARRIVING.concat(["checked_in"]).includes(r.status)).length +
         stays.filter((x) => x.checkIn === day).length,
@@ -557,6 +535,7 @@ function Occupancy() {
                   () => (
                     <span>
                       <strong>{i === SPAN ? "Hoy" : fmtDate(d.day)}</strong> · {d.pc} % · {d.busy} de {d.total} cabañas
+                      {blockedText(d.blocked)}
                       {i >= SPAN ? ` · ${plural(d.arrivals, "llegada", "llegadas")}` : ""}
                     </span>
                   ),

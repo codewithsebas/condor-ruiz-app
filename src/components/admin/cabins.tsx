@@ -2,7 +2,6 @@
 
 import {
   ACTIVE_STATUSES,
-  BLOCKING_STATUSES,
   cleanUnitLabels,
   cleanUnitNames,
   cleanUnitsOffWeb,
@@ -14,7 +13,7 @@ import {
   unitLabel,
   unitName,
 } from "@/lib/booking";
-import { paymentsOf, recordsByCode } from "@/lib/admin-metrics";
+import { finance, paymentsOf, recordsByCode } from "@/lib/admin-metrics";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
@@ -38,7 +37,7 @@ import {
 } from "@/components/ui/icons";
 import { api } from "@/lib/client/api";
 import { isMockApi } from "@/lib/config";
-import { addDays, cop, nightsBetween, plural } from "@/lib/format";
+import { addDays, cop, plural } from "@/lib/format";
 import { imageSize, resizeImage } from "@/lib/client/image-resize";
 import { CABIN_PHOTO } from "@/lib/site";
 import type { CabinInput, PersonRates, CabinType } from "@/lib/types";
@@ -137,19 +136,12 @@ export function CabinList() {
     });
 
   // Cifras de cada cabaña: ocupación de los próximos 30 días, lo cobrado este mes y las próximas llegadas.
-  const end = addDays(today, 30);
   const monthStart = today.slice(0, 8) + "01";
   const records = recordsByCode(data.payments);
   const statsOf = (c: CabinType) => {
     const own = data.reservations.filter((r) => r.cabinTypeId === c.id);
-    let busy = 0;
-    for (const r of own) {
-      if (!BLOCKING_STATUSES.includes(r.status)) continue;
-      const a = r.checkIn > today ? r.checkIn : today;
-      const z = r.checkOut < end ? r.checkOut : end;
-      if (z > a) busy += nightsBetween(a, z);
-    }
-    const occ = c.units ? Math.min(100, Math.round((busy / (c.units * 30)) * 100)) : 0;
+    // La misma cuenta que Finanzas: con las estadías de Booking y sin los bloqueos.
+    const occ = Math.round(finance(own, data.blocks, [c], { from: today, to: addDays(today, 29) }, c.id, records, data.channelStays).occupancy * 100);
     const month = own.flatMap((r) => paymentsOf(r, records.get(r.code))).reduce((s, p) => (p.date >= monthStart && p.date <= today ? s + p.amount : s), 0);
     const upcoming = own.filter((r) => r.checkIn >= today && ACTIVE_STATUSES.includes(r.status)).length;
     return { occ, month, upcoming };

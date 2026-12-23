@@ -20,6 +20,11 @@ export const PANEL_THEME_CSS = `
   --color-booking:#003b95;
   --color-booking-ink:#ffffff;
   --color-focus:#141416;
+  --cal-day:#e2f0fd;
+  --cal-day-alt:#ffffff;
+  --cal-line:#b9c4d1;
+  --cal-today:#f9c4b6;
+  --cal-today-head:#ef8f78;
   --color-chart:#141416;
   --color-series-1:#141416;
   --color-series-2:#8b7cf6;
@@ -63,6 +68,11 @@ export const PANEL_THEME_CSS = `
   --color-booking:#2a5cc0;
   --color-booking-ink:#ffffff;
   --color-focus:#f2f2f4;
+  --cal-day:#1b2b3f;
+  --cal-day-alt:#1b1c1f;
+  --cal-line:#454a54;
+  --cal-today:#6d372c;
+  --cal-today-head:#a94f3b;
   --color-chart:#f2f2f4;
   --color-series-1:#f2f2f4;
   --color-series-2:#a99ff9;

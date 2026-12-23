@@ -194,6 +194,14 @@ export class SyncEngine {
     }
   }
 
+  // Lo pide el usuario («Recargar»): lo que esperaba su turno para reintentar se envía ya.
+  async retryNow() {
+    await this.serial(async () => {
+      for (const op of this.ops.filter((o) => o.state === "pending" && o.nextAt > 0)) await this.putOp({ ...op, nextAt: 0 });
+    });
+    await this.probe();
+  }
+
   private loseAuth() {
     if (this.status.authLost) return;
     this.status = { ...this.status, authLost: true, syncing: false };

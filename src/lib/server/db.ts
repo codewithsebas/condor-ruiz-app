@@ -5,6 +5,7 @@ import type { Database, Tables } from "@/lib/supabase/database.types";
 import { config } from "@/lib/config";
 import { addDays, todayISO } from "@/lib/format";
 import type {
+  MenuItem,
   AdminNotification,
   Bathroom,
   BathroomBlock,
@@ -113,6 +114,25 @@ export async function loadDecorations(sb: Db) {
   const { data, error } = await sb.from("decorations").select("id, name, description, price, visible").order("sort").order("created_at");
   if (error) console.error("No se pudo leer el catálogo de decoraciones:", error.message);
   return data ?? [];
+}
+
+// Menú de desayunos, en orden (`kind` de la tabla también admite cenas, que el panel no usa). Si la tabla aún no existe en esa base (migración 20261222010000), queda vacío.
+export const toMenuItem = (m: Tables<"menu_items">): MenuItem => ({
+  id: m.id,
+  name: m.name,
+  description: m.description,
+  price: m.price ?? 0, // sin la columna aún (migración 20261222020000)
+  visible: m.visible,
+  sort: m.sort,
+  version: m.version,
+});
+export async function loadMenu(sb: Db): Promise<MenuItem[]> {
+  const { data, error } = await sb.from("menu_items").select("*").eq("kind", "breakfast").order("sort").order("created_at");
+  if (error) {
+    if (["PGRST205", "42P01"].includes(error.code ?? "")) return [];
+    throw error;
+  }
+  return data.map(toMenuItem);
 }
 
 // Tarifas vigentes para cotizar: cabañas activas, unidades, temporadas activas y el porcentaje del abono.
@@ -355,6 +375,7 @@ export function toReservation(r: ReservationRow & { reservation_notes?: { text: 
     },
     companions: Array.isArray(r.companions) ? (r.companions as Companion[]) : [],
     addons: Array.isArray(r.addons) ? (r.addons as ReservationAddon[]) : [],
+    breakfast: (r.breakfast as Reservation["breakfast"]) ?? null,
     specialRequests: r.special_requests,
     consents: r.consents as Reservation["consents"],
     createdAt: r.created_at,

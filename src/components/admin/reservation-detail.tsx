@@ -36,6 +36,7 @@ import { balanceDue, buildClients, pendingOf, typeMarks, type ClientSummary } fr
 import {
   ACTIVE_STATUSES,
   CHANNEL_NAME,
+  TRANSITIONS,
   busyBlocks,
   channelTotal,
   isFromBooking,
@@ -76,6 +77,8 @@ import { MoveCabinDialog } from "@/components/admin/move-cabin";
 import { AddonsCard } from "@/components/admin/addons";
 import { AdjustReservationDialog } from "@/components/admin/adjust-reservation";
 import { AddGuestsDialog } from "@/components/admin/add-guests";
+import { MealDialog, MealFact } from "@/components/admin/meal-dialog";
+import { mealText } from "@/lib/meals";
 import { ACTION_ICON, ActionMenu, inMenu, type Action, type ActionKind } from "@/components/admin/action-menu";
 import { MoreLink, Panel, SummaryStrip, type SummaryCell } from "@/components/admin/board";
 import { ProofCard, ProofReview } from "@/components/admin/proofs";
@@ -521,6 +524,7 @@ function StayCard({ r, cabin }: { r: Reservation; cabin: string }) {
         className="-my-1"
         rows={[
           { k: "Huéspedes", v: `${plural(r.adults, "adulto", "adultos")}${r.children ? ` · ${plural(r.children, "niño", "niños")}` : ""}` },
+          { k: "Desayuno", v: <MealFact meal={r.breakfast} nights={nightsBetween(r.checkIn, r.checkOut)} /> },
           { k: "Mascota", v: r.pet?.hasPet ? `Sí${r.pet.smallBreedConfirmed ? " · raza pequeña" : ""}` : "No" },
           {
             k: "Decoración",
@@ -1125,6 +1129,7 @@ export function useReservationActions(r: Reservation) {
   const [moving, setMoving] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const [addingGuests, setAddingGuests] = useState(false);
+  const [meal, setMeal] = useState(false); // registrando el desayuno
   const cabin = cabinLabel(r.cabinTypeId, r.unit);
   const group = groupOf(data.reservations, r);
   const inGroup = group.length > 1;
@@ -1216,6 +1221,15 @@ export function useReservationActions(r: Reservation) {
     disabled: full ? `La cabaña está llena: admite hasta ${plural(capacity, "persona", "personas")}` : undefined,
     run: () => setAddingGuests(true),
   };
+  // Va a la vista: ya registrado, el botón dice para cuántos y a qué hora.
+  if (TRANSITIONS.breakfast.from.includes(r.status))
+    actions.push({
+      id: "breakfast",
+      label: r.breakfast ? `Desayuno: ${mealText(r.breakfast)}` : "Registrar desayuno",
+      primary: false,
+      danger: false,
+      run: () => setMeal(true),
+    });
   if (r.status === "checked_in") actions.push(move, addGuests, adjust);
   if (["pending_deposit", "confirmed", "rescheduled"].includes(r.status)) {
     actions.push(move, addGuests, adjust);
@@ -1260,6 +1274,7 @@ export function useReservationActions(r: Reservation) {
       <ModalPresence>{moving && <MoveCabinDialog r={r} onClose={() => setMoving(false)} />}</ModalPresence>
       <ModalPresence>{adjusting && <AdjustReservationDialog r={r} onClose={() => setAdjusting(false)} />}</ModalPresence>
       <ModalPresence>{addingGuests && <AddGuestsDialog r={r} onClose={() => setAddingGuests(false)} />}</ModalPresence>
+      <ModalPresence>{meal && <MealDialog r={r} onClose={() => setMeal(false)} />}</ModalPresence>
     </>
   );
   return { actions, whatsapp, earlyDue, dialog };

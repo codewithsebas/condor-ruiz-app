@@ -8,11 +8,13 @@ import { MONTHS, MS, addDays, fmtDate, fmtFullDate, isISO, monthStart, parseISO,
 import { Combobox } from "@/components/ui/combobox";
 import { useAdmin, useParam } from "@/components/admin/context";
 import { type BlockDraft, BlockEditor } from "@/components/admin/block-editor";
+import { BookingLinkDialog, type LinkDraft } from "@/components/admin/booking-link";
 import { BookingStayDialog } from "@/components/admin/booking-stay";
 import { NewReservationDialog, type NewReservationDraft } from "@/components/admin/new-reservation";
 import { ReservationModal } from "@/components/admin/reservation-detail";
 import { PREF, usePref, writePref } from "@/components/admin/prefs";
 import { paths } from "@/components/admin/routes";
+import { ReloadButton } from "@/components/admin/sync";
 import { Button, EmptyState, IconButton, ModalPresence, Segmented, buttonClass, enter } from "@/components/admin/ui";
 import { CalendarGridSkeleton } from "@/components/admin/skeletons";
 import {
@@ -45,6 +47,7 @@ export function CalendarView() {
   // Reserva abierta en el modal (?reserva=CODIGO): se conserva al recargar y se puede compartir.
   const [openCode, setOpenCode] = useParam("reserva", "");
   const [draft, setDraft] = useState<NewReservationDraft | null>(null);
+  const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null);
   // Bloqueo que se crea o se edita sin salir del calendario; si otra persona lo elimina entretanto, el modal se cierra.
   const [blockDraft, setBlockDraft] = useState<BlockDraft | null>(null);
   const blockOpen = blockDraft && (!blockDraft.id || data.blocks.some((b) => b.id === blockDraft.id)) ? blockDraft : null;
@@ -173,15 +176,13 @@ export function CalendarView() {
             {title}
           </p>
         </div>
-        {/* Mismo ancho y mismo borde derecho que el filtro de cabañas y la quincena, que van debajo. */}
-        <Button
-          variant="primary"
-          icon={<PlusIcon size={15} />}
-          onClick={() => setDraft({ cabinTypeId: filter || undefined })}
-          className="sm:mr-1.5 sm:w-[200px]"
-        >
-          Nueva reserva
-        </Button>
+        {/* «Nueva reserva»: mismo ancho y mismo borde derecho que el filtro de cabañas y la quincena, que van debajo. */}
+        <div className="flex items-center gap-2 sm:mr-1.5">
+          <ReloadButton place="page" />
+          <Button variant="primary" icon={<PlusIcon size={15} />} onClick={() => setDraft({ cabinTypeId: filter || undefined })} className="sm:w-[200px]">
+            Nueva reserva
+          </Button>
+        </div>
       </header>
 
       {/* Barra de controles en una sola píldora: anterior/Hoy/siguiente, el mes, la vista y las cabañas. */}
@@ -252,7 +253,7 @@ export function CalendarView() {
             {!width ? (
               <CalendarGridSkeleton />
             ) : view === "dia" ? (
-              <DayAgenda day={anchor} rows={rows} onNew={setDraft} onBlock={setBlockDraft} onStay={setStayId} onOpen={setOpenCode} />
+              <DayAgenda day={anchor} rows={rows} onNew={setDraft} onLink={setLinkDraft} onBlock={setBlockDraft} onStay={setStayId} onOpen={setOpenCode} />
             ) : monthGrid ? (
               <div
                 className="touch-pan-y"
@@ -280,6 +281,7 @@ export function CalendarView() {
                     width={width}
                     onDay={showDay}
                     onNew={setDraft}
+                    onLink={setLinkDraft}
                     onBlock={setBlockDraft}
                     onStay={setStayId}
                     onOpen={setOpenCode}
@@ -294,6 +296,7 @@ export function CalendarView() {
                 width={width}
                 onDay={showDay}
                 onNew={setDraft}
+                onLink={setLinkDraft}
                 onBlock={setBlockDraft}
                 onStay={setStayId}
                 onOpen={setOpenCode}
@@ -303,6 +306,7 @@ export function CalendarView() {
         </>
       )}
       <ModalPresence>{draft && <NewReservationDialog draft={draft} onClose={() => setDraft(null)} />}</ModalPresence>
+      <ModalPresence>{linkDraft && <BookingLinkDialog initial={linkDraft} onClose={() => setLinkDraft(null)} />}</ModalPresence>
       <ModalPresence>{blockOpen && <BlockEditor key={blockOpen.id ?? "nuevo"} initial={blockOpen} onClose={() => setBlockDraft(null)} />}</ModalPresence>
       <ModalPresence>{stay && <BookingStayDialog stay={stay} onClose={() => setStayId(null)} />}</ModalPresence>
       <ModalPresence>{openCode && <ReservationModal key={openCode} code={openCode} onClose={() => setOpenCode("")} />}</ModalPresence>
@@ -314,7 +318,7 @@ export function CalendarView() {
 function Stat({ label, value, warning = false }: { label: string; value: ReactNode; warning?: boolean }) {
   return (
     <li
-      className={`flex items-baseline gap-1.5 text-[13px] whitespace-nowrap ${warning ? "rounded-full bg-warning-soft px-2.5 py-0.5 text-warning" : "text-ink-muted"}`}
+      className={`flex items-baseline gap-1.5 text-[13px] whitespace-nowrap ${warning ? "rounded-full bg-(--bar-pending) px-2.5 py-0.5 text-ink" : "text-ink-muted"}`}
     >
       <strong className={`text-[15px] font-semibold tabular-nums ${warning ? "" : "text-ink"}`}>{value}</strong>
       {label}

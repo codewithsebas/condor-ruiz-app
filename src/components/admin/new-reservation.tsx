@@ -13,6 +13,7 @@ import {
   cabinName,
   computeQuote,
   findUnit,
+  freeCabins,
   joinName,
   nameErrors,
   normalizePhone,
@@ -98,7 +99,7 @@ function peopleText(c: { maxPersonas: number; preciosPersonas?: Record<string, n
 }
 
 const ERRORS: Record<string, string> = {
-  DATES_UNAVAILABLE: "Esas fechas ya no están libres en esa cabaña. Elige otras o deja que el sistema asigne una unidad.",
+  DATES_UNAVAILABLE: "La cabaña se acaba de ocupar en esas fechas y no se creó la reserva. Elige una de las libres o cambia las fechas.",
   NEEDS_CONNECTION: "Una reserva con varias cabañas se crea con conexión. Vuelve a intentarlo cuando haya internet.",
 };
 
@@ -137,11 +138,18 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
     payMethod: null,
     payNote: "",
   });
-  const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
+  const set = (p: Partial<Form>) => {
+    setF((x) => ({ ...x, ...p }));
+    setError("");
+  };
   const [extra, setExtra] = useState<Extra[]>([]);
-  const setX = (i: number, p: Partial<Extra>) => setExtra((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const setX = (i: number, p: Partial<Extra>) => {
+    setExtra((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
+    setError("");
+  };
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState<Occupancy | null>(null); // la ocupación al hacer clic en «Crear reserva»
+  const busy = !!saving;
   const [error, setError] = useState("");
   const [server, setServer] = useState<Record<string, string>>({});
   const [done, setDone] = useState<ManualReservationResult | null>(null);
@@ -150,21 +158,30 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
   const type = cabins.find((c) => c.id === f.type);
   const units = type?.units ?? 0;
   const unit = f.unit ? Number(f.unit) : null;
-  const blocks = busyBlocks(data);
-  const occ = { reservations: data.reservations, blocks };
+  // Mientras se crea, la ocupación es la del momento del clic: la reserva nueva llega en vivo al panel antes de que responda el
+  // servidor y, sin esto, el formulario diría que la cabaña no está libre… por la misma reserva que se está creando.
+  const occ: Occupancy = saving ?? { reservations: data.reservations, blocks: busyBlocks(data) };
   const range = f.checkIn && f.checkOut && f.checkOut > f.checkIn ? { ci: f.checkIn, co: f.checkOut } : null;
   // Sin useMemo a mano: el compilador de React lo memoriza (allocate recibe las mismas listas).
   const marks = type
     ? unit
-      ? unitMarks(data.reservations, blocks, type.id, unit, today, addDays(today, 400))
-      : typeMarks(data.reservations, blocks, type.id, units, today, addDays(today, 400))
+      ? unitMarks(data.reservations, busyBlocks(data), type.id, unit, today, addDays(today, 400))
+      : typeMarks(data.reservations, busyBlocks(data), type.id, units, today, addDays(today, 400))
     : {};
   // Todas las cabañas: la primera y las agregadas. Cada una toma su unidad (la elegida o la primera libre) y la siguiente
   // del mismo tipo ya no la ve, como lo hace el servidor.
   const all: Extra[] = [{ type: f.type, unit: f.unit, adults: f.adults, children: f.children }, ...extra];
   const typeOf = (id: string) => cabins.find((c) => c.id === id);
-  const alloc = allocate(all, cabins, { reservations: data.reservations, blocks }, range);
+  const alloc = allocate(all, cabins, occ, range);
   const free = !type || !range ? true : alloc[0] > 0;
+  // Las que no tienen cupo se avisan apenas se eligen (sin esperar al botón), con las cabañas libres que sí les sirven.
+  const taken = all.map((c, i) => !!range && !!typeOf(c.type) && !alloc[i]);
+  const conflict = taken.some(Boolean);
+  const freeFor = (i: number) => {
+    if (!range) return [];
+    const others = all.flatMap((c, j) => (j !== i && alloc[j] ? [{ cabinTypeId: c.type, unit: alloc[j], from: range.ci, to: addDays(range.co, -1) }] : []));
+    return freeCabins({ reservations: occ.reservations, blocks: [...occ.blocks, ...others] }, cabins, range.ci, range.co, all[i].adults + all[i].children);
+  };
   const guests = f.adults + f.children;
   const pct = data.site.settings.depositPct;
   const rates = all.map((c) => {
@@ -230,6 +247,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
   const payCashError = cashSplitError(f.payMethod, f.payCash, payAmount);
   if (f.payNow && payCashError) errs.payCash = payCashError;
   const err = (k: string) => (tried ? (errs[k] ?? server[k]) : server[k]);
+  const takenErr = (i: number) => (taken[i] ? errs[i ? `more.${i - 1}` : "checkIn"] : undefined);
   const blocked = Object.keys(errs).length > 0;
 
   // La reserva ya existe: si el pago no entra, no se pierde nada y se puede registrar desde su ficha.
@@ -256,7 +274,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
     setTried(true);
     setError("");
     if (blocked || busy || !type || !range) return;
-    setBusy(true);
+    setSaving(occ);
     const body: ManualReservationInput = {
       cabinTypeId: type.id,
       unit,
@@ -293,11 +311,13 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
         setError("Revisa los campos marcados.");
         return;
       }
+      // Alguien la ocupó primero: se trae la ocupación al día para proponer las que siguen libres.
+      if (r.status === 409) await reload().catch(() => {});
       setError(ERRORS[(r.data as ApiError | null)?.error ?? ""] ?? "No se pudo crear la reserva. Inténtalo de nuevo.");
     } catch {
       setError("Error de conexión. Inténtalo de nuevo.");
     } finally {
-      setBusy(false);
+      setSaving(null);
     }
   }
 
@@ -356,6 +376,43 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
       : undefined;
   };
 
+  // Si dos cabañas de distinto tipo se llaman igual, se agrega el tipo.
+  const allNames = cabins.flatMap((c) => Array.from({ length: c.units }, (_, i) => cabinLabel(c.id, i + 1)));
+  const nameOf = (typeId: string, u: number) => {
+    const name = cabinLabel(typeId, u);
+    return allNames.filter((n) => n === name).length > 1 ? `${name} (${typeOf(typeId)?.nombre.replace(/^Cabaña /, "")})` : name;
+  };
+  // Cabañas libres en esas fechas para la fila `i`, si la elegida no tiene cupo: un clic la cambia.
+  const freeOptions = (i: number) => {
+    if (!taken[i] || !range) return null;
+    const people = all[i].adults + all[i].children;
+    const list = freeFor(i);
+    return (
+      <div className="col-span-2 flex flex-col gap-2 rounded-[14px] bg-success-soft px-3 py-2.5 text-[12.5px] text-success">
+        {list.length ? (
+          <>
+            <p className="font-semibold">{`Libres en esas fechas para ${plural(people, "persona", "personas")}. Elige una:`}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {list.map((c) => (
+                <Button
+                  key={`${c.cabinTypeId}:${c.unit}`}
+                  size="sm"
+                  variant="secondary"
+                  className="h-auto! min-h-9 max-w-full py-1.5 text-left whitespace-normal!"
+                  onClick={() => (i ? setX(i - 1, { type: c.cabinTypeId, unit: String(c.unit) }) : set({ type: c.cabinTypeId, unit: String(c.unit) }))}
+                >
+                  {`${nameOf(c.cabinTypeId, c.unit)} · ${cop(computeQuote(typeOf(c.cabinTypeId)!, range.ci, range.co, people, data.seasons, pct).total)}`}
+                </Button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="font-semibold">{`Ninguna otra cabaña para ${plural(people, "persona", "personas")} está libre todas esas noches. Cambia las fechas.`}</p>
+        )}
+      </div>
+    );
+  };
+
   return (
     // Se cierra con la X, con Cancelar o con un clic afuera.
     <Modal
@@ -408,7 +465,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
                     </div>
                   )}
                 </Field>
-                <Field label="Llegada y salida" className="col-span-2" error={err("checkIn")}>
+                <Field label="Llegada y salida" className="col-span-2" error={takenErr(0) ?? err("checkIn")}>
                   {(p) => (
                     <div data-dates className="contents">
                       <DateRangePicker
@@ -427,6 +484,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
                     </div>
                   )}
                 </Field>
+                {freeOptions(0)}
                 <div className="col-span-2 grid grid-cols-2 gap-3">
                   <Field label="Adultos" error={err("adults")}>
                     {(p) => <Stepper id={p.id} value={f.adults} onChange={(v) => set({ adults: v })} min={1} max={type?.maxPersonas ?? 20} />}
@@ -447,7 +505,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
                           Quitar
                         </Button>
                       </div>
-                      <Field label="Cabaña" className="col-span-2" error={err(`more.${i}`)} hint={minNote(c.type, c.adults + c.children)}>
+                      <Field label="Cabaña" className="col-span-2" error={takenErr(i + 1) ?? err(`more.${i}`)} hint={minNote(c.type, c.adults + c.children)}>
                         {(p) => (
                           <Combobox
                             id={p.id}
@@ -459,6 +517,7 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
                           />
                         )}
                       </Field>
+                      {freeOptions(i + 1)}
                       <Field label="Adultos">
                         {(p) => <Stepper id={p.id} value={c.adults} onChange={(v) => setX(i, { adults: v })} min={1} max={t?.maxPersonas ?? 20} />}
                       </Field>
@@ -752,12 +811,19 @@ export function NewReservationDialog({ draft, onClose }: { draft: NewReservation
         </div>
       </div>
       <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 rounded-b-[26px] border-t border-line bg-[color-mix(in_srgb,var(--color-canvas)_70%,var(--color-paper))] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-end sm:px-6">
+        {conflict && (
+          <p className="text-[13px] font-semibold text-error max-sm:order-last sm:mr-auto">
+            {taken.some((t, i) => t && freeFor(i).length > 0)
+              ? "Elige una cabaña libre o cambia las fechas para crear la reserva."
+              : "Cambia las fechas para crear la reserva."}
+          </p>
+        )}
         <Button onClick={onClose}>Cancelar</Button>
         <Button
           variant="primary"
           loading={busy}
-          disabled={tried && blocked}
-          icon={blocked && tried ? <WarningIcon size={14} /> : <CheckIcon size={14} />}
+          disabled={conflict || (tried && blocked)}
+          icon={conflict || (blocked && tried) ? <WarningIcon size={14} /> : <CheckIcon size={14} />}
           onClick={save}
         >
           {f.payNow && payAmount > 0 && !payAmountError ? `Crear y registrar ${cop(payAmount)}` : "Crear reserva"}

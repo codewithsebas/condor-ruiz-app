@@ -231,6 +231,24 @@ export function DecorationsSkeleton() {
   );
 }
 
+/* ───────────── Desayunos ───────────── */
+
+export function MenuSkeleton() {
+  return (
+    <>
+      <ModHead eyebrow="El menú para elegir en cada reserva" title={MODULES.menu.label} />
+      <Block className="h-[64px] rounded-[16px]" />
+      <Box title="Menú" subtitle={null}>
+        <div className="flex flex-col gap-2">
+          {[0, 1, 2].map((i) => (
+            <Block key={i} className="h-[56px] rounded-[14px]" />
+          ))}
+        </div>
+      </Box>
+    </>
+  );
+}
+
 /* ───────────── Tarifas ───────────── */
 
 export function RatesSkeleton() {

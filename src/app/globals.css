@@ -778,12 +778,12 @@
     --color-status-cancelled: #f6c1b5;
     --color-status-expired: #e1e2e7;
     --color-status-block: #8e9098;
-    /* Barras del calendario (calendar/shared.tsx): el pastel pleno de cada estado; --bar-mix oscurece los contornos. */
-    --bar-pending: var(--color-yellow);
-    --bar-confirmed: var(--color-green);
-    --bar-rescheduled: var(--color-blue);
-    --bar-checked-in: var(--color-pink);
-    --bar-completed: #e4e5e9;
+    /* Barras del calendario (calendar/shared.tsx): un tono más vivo que el pastel de cada estado; --bar-mix oscurece los contornos. */
+    --bar-pending: #ffc94d;
+    --bar-confirmed: #7dd6a2;
+    --bar-rescheduled: #b1a5f4;
+    --bar-checked-in: #f58ea0;
+    --bar-completed: #c2c6d0;
     --bar-mix: #000;
   }
   .admin-theme [data-icon] {
@@ -841,11 +841,11 @@
     --color-status-expired: #26272b;
     --color-status-block: #676870;
     /* En oscuro, las barras toman el tono profundo de cada pastel: se distinguen del fondo y la tinta crema se lee. */
-    --bar-pending: var(--color-yellow-deep);
-    --bar-confirmed: var(--color-green-deep);
-    --bar-rescheduled: var(--color-blue-deep);
-    --bar-checked-in: var(--color-pink-deep);
-    --bar-completed: #3a3b40;
+    --bar-pending: #946510;
+    --bar-confirmed: #2f7d54;
+    --bar-rescheduled: #6155b5;
+    --bar-checked-in: #a34754;
+    --bar-completed: #575a63;
     --bar-mix: #fff;
   }
 

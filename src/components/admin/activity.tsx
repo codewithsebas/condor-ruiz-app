@@ -41,6 +41,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   site_photos: "Foto del sitio",
   site_services: "Servicio del sitio",
   decorations: "Decoración",
+  menu_items: "Plato del menú",
   email_templates: "Plantilla de correo",
   channel_calendars: "Calendario de Booking",
   channel_stays: "Estadía de Booking",
@@ -81,6 +82,7 @@ const FIELD: Record<string, string> = {
   guest_doc_number: "Documento",
   paid_amount: "Pagado",
   quote: "Cotización",
+  breakfast: "Desayuno",
   amount: "Valor",
   kind: "Tipo",
   nombre: "Nombre",
@@ -139,6 +141,8 @@ function linkOf(e: ActivityEntry): { href: string; label: string } | null {
       return { href: paths.tarifas(), label: "Tarifas" };
     case "decorations":
       return { href: paths.decoraciones, label: "Decoraciones" };
+    case "menu_items":
+      return { href: paths.menu, label: "Desayunos" };
     case "blocks":
     case "bathrooms":
     case "bathroom_blocks":

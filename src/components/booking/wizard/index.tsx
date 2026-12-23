@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { api, resetIdem, type ValidationError } from "@/lib/client/api";
 import { touches, useAvailabilitySync, type AvailabilityChanges } from "@/lib/client/availability-sync";
 import { config, isMockApi, type CabinTypeId } from "@/lib/config";
+import { inviteOf, type BookingInvite } from "@/lib/booking-link";
 import { addDays, cop, fmtDate, fmtLong, isISO, monthStart, nightsBetween, plural, todayISO, wa } from "@/lib/format";
 import { saveLastReservation } from "@/lib/client/last-reservation";
 import type { Availability, CabinType, DocType, FieldErrors, PublicReservation, ReservationInput } from "@/lib/types";
@@ -47,6 +48,9 @@ async function unavailableDays(view: string, cabinIds: string[]) {
   for (let d = view; d <= to; d = addDays(d, 1)) days[d] = sets.every((s) => s.has(d));
   return days;
 }
+
+// Búsqueda de disponibilidad. `invite`: el enlace del equipo con el que llegó, mientras siga en esas fechas.
+type Query = { ci: string; co: string; adults: number; children: number; invite: BookingInvite | null };
 
 // hCaptcha real solo con backend y clave configurada; si no, casilla simulada.
 const captchaReal = !isMockApi && !!config.hcaptchaSiteKey;
@@ -142,6 +146,7 @@ function Wizard() {
       type,
       rows,
       f,
+      invite: inviteOf(params),
       view: monthStart(ci || t),
       pick: (ci && !co ? "out" : "in") as "in" | "out",
       paso, // desde la portada: "cabana" (comparar cabañas) o "datos" (seguir con la cabaña elegida)
@@ -182,10 +187,13 @@ function Wizard() {
   const [waiting, setWaiting] = useState(false);
   // Aviso cuando la disponibilidad cambia en tiempo real y afecta lo que el huésped eligió.
   const [liveNotice, setLiveNotice] = useState<{ text: string; action?: "cabana" | "fechas" } | null>(null);
+  // Enlace del equipo (una cabaña concreta en unas fechas): deja de valer si cambia de fechas o si esa cabaña se ocupó.
+  const [inviteLeft, setInviteLeft] = useState(init.invite);
+  const invite = inviteLeft && inviteLeft.checkIn === ci && inviteLeft.checkOut === co ? inviteLeft : null;
   // Selección actual para los callbacks asíncronos (respuestas de la API y avisos en tiempo real).
-  const sel = useRef({ ci, co, step, type, group: !!rowsState });
+  const sel = useRef({ ci, co, step, type, group: !!rowsState, invited: !!invite });
   useEffect(() => {
-    sel.current = { ci, co, step, type, group: !!rowsState };
+    sel.current = { ci, co, step, type, group: !!rowsState, invited: !!invite };
   });
 
   const today = todayISO();
@@ -201,7 +209,7 @@ function Wizard() {
           setUnavail((prev) => ({ ...prev, ...days }));
           setCalLoading(false);
           const s = sel.current;
-          if (s.step !== 1 || !s.ci) return;
+          if (s.step !== 1 || !s.ci || s.invited) return; // con un enlace del equipo, decide su propia consulta
           if (days[s.ci]) {
             setCi(null);
             setCo(null);
@@ -227,10 +235,16 @@ function Wizard() {
 
   // Cabañas disponibles para las fechas y huéspedes. `silent`: actualización en tiempo real (sin esqueleto ni error visible).
   const fetchAvail = useCallback(
-    (q: { ci: string; co: string; adults: number; children: number }, silent = false) => {
+    (q: Query, silent = false) => {
       const seq = ++availSeq.current;
       api
-        .availability({ checkIn: q.ci, checkOut: q.co, adults: q.adults, children: q.children })
+        .availability({
+          checkIn: q.ci,
+          checkOut: q.co,
+          adults: q.adults,
+          children: q.children,
+          ...(q.invite && { type: q.invite.cabinTypeId, unidad: q.invite.unit, k: q.invite.k }),
+        })
         .then((r) => {
           if (seq !== availSeq.current) return;
           if (r.status !== 200 || !r.data) throw 0;
@@ -238,6 +252,17 @@ function Wizard() {
           const free = (id: string | null) => !!id && !!data.options.find((x) => x.cabinTypeId === id)?.available;
           setAvail(data);
           setAvailError(false);
+          // La cabaña del enlace ya no está: se avisa y la búsqueda sigue con las demás (como en el sitio).
+          if (q.invite && !data.options.find((x) => x.cabinTypeId === q.invite!.cabinTypeId)?.unitsLeft) {
+            jumpToData.current = false;
+            setInviteLeft(null);
+            setType(null);
+            setLiveNotice({
+              text: "La cabaña de este enlace ya no está libre en esas fechas. Elige otra o cambia las fechas.",
+              action: sel.current.step > 2 ? "cabana" : "fechas",
+            });
+            return;
+          }
           if (jumpToData.current) {
             jumpToData.current = false;
             if (free(init.type)) setStep(3);
@@ -270,7 +295,7 @@ function Wizard() {
         })
         .finally(() => seq === availSeq.current && setAvailLoading(false));
     },
-    [setAvail, setType, setAvailError, setAvailLoading, setStep, setWaiting, setLiveNotice, cabinName, init.type],
+    [setAvail, setType, setAvailError, setAvailLoading, setStep, setWaiting, setLiveNotice, setInviteLeft, cabinName, init.type],
   );
 
   const loadCal = (v: string) => {
@@ -278,7 +303,7 @@ function Wizard() {
     fetchCal(v);
   };
   const loadAvail = useCallback(
-    (q: { ci: string; co: string; adults: number; children: number }) => {
+    (q: Query) => {
       setAvailLoading(true);
       setAvailError(false);
       fetchAvail(q);
@@ -297,14 +322,14 @@ function Wizard() {
   // Con llegada y salida elegidas se consulta la disponibilidad enseguida: la acción del paso 1 ya sabe si hay cupo.
   useEffect(() => {
     if (!ci || !co) return;
-    const t = setTimeout(() => loadAvail({ ci, co, adults, children }), 250);
+    const t = setTimeout(() => loadAvail({ ci, co, adults, children, invite }), 250);
     return () => clearTimeout(t);
-  }, [ci, co, adults, children, loadAvail]);
+  }, [ci, co, adults, children, invite, loadAvail]);
 
   // Tiempo real: un cambio de ocupación en las fechas visibles o elegidas vuelve a consultar la API (que es la que valida).
   const live = useAvailabilitySync((changes: AvailabilityChanges) => {
     if (touches(changes, view, addDays(monthStart(addDays(view, 40)), -1))) fetchCal(view);
-    if (ci && co && touches(changes, ci, addDays(co, -1))) fetchAvail({ ci, co, adults, children }, true);
+    if (ci && co && touches(changes, ci, addDays(co, -1))) fetchAvail({ ci, co, adults, children, invite }, true);
   });
 
   // Al cambiar de paso: foco en el título del paso y desplazamiento suave.
@@ -369,6 +394,7 @@ function Wizard() {
   const typeList: Pick<CabinType, "id" | "nombre" | "precioPareja" | "personaAdicional" | "preciosPersonas" | "maxPersonas">[] = types.length
     ? types
     : cabins.map((x) => ({ id: x.id, nombre: x.full, precioPareja: x.couple, personaAdicional: x.extra, preciosPersonas: x.tiers, maxPersonas: x.max }));
+  const inviteMax = typeList.find((x) => x.id === invite?.cabinTypeId)?.maxPersonas ?? maxGuests;
   // El reparto elegido o, si el grupo no cabe en una cabaña, el sugerido mientras no lo cambie.
   const rows = rowsState ?? (needGroup && avail ? suggestRows(avail, typeList, adults, children) : null);
   const groupQuotes = rows ? rows.map((r) => rowQuote(avail, r)) : null;
@@ -376,7 +402,8 @@ function Wizard() {
     ? groupQuotes.every(Boolean)
       ? sumQuotes(groupQuotes as NonNullable<(typeof groupQuotes)[number]>[])
       : null
-    : option?.quote;
+    : // La tarifa de las personas elegidas ya viene en la respuesta: al cambiarlas en «Tus datos», el total cambia enseguida.
+      (option?.quoteBy?.[String(total)] ?? option?.quote);
   // Decoraciones elegidas: se suman al total; el abono no cambia (se pagan con el saldo).
   const picked = f.decoRequested ? decoOptions.filter((d) => f.decoItems.includes(d.id)) : [];
   const q = lodgingQuote && picked.length ? withAddons(lodgingQuote, picked) : lodgingQuote;
@@ -454,6 +481,7 @@ function Wizard() {
     },
     specialRequests: f.specialRequests.trim(),
     consents: { policies: f.policies, dataProcessing: f.dataProcessing, marketing: f.marketing },
+    ...(invite && !rows && type === invite.cabinTypeId && { invite: { unit: invite.unit, k: invite.k } }),
     captchaToken: captcha,
     website: f.website,
   });
@@ -536,7 +564,7 @@ function Wizard() {
     }
     goNext.current = true;
     setWaiting(true);
-    if (availError || !availLoading) loadAvail({ ci, co, adults, children });
+    if (availError || !availLoading) loadAvail({ ci, co, adults, children, invite });
   };
   const needCabin = () => {
     if (rows ? !groupProblem(avail, typeList, rows, adults, children) : type) return false;
@@ -878,7 +906,7 @@ function Wizard() {
               {availError && !availLoading && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-5 text-on-light">
                   <strong>No pudimos consultar la disponibilidad.</strong>
-                  <button type="button" onClick={() => ci && co && loadAvail({ ci, co, adults, children })} className="btn btn-cta min-h-12 px-[22px]">
+                  <button type="button" onClick={() => ci && co && loadAvail({ ci, co, adults, children, invite })} className="btn btn-cta min-h-12 px-[22px]">
                     Reintentar
                   </button>
                 </div>
@@ -1055,6 +1083,33 @@ function Wizard() {
                   <label htmlFor="f-website">Deja este campo vacío</label>
                   <input id="f-website" name="website" type="text" tabIndex={-1} autoComplete="off" {...bind("website")} />
                 </div>
+                {/* Con un enlace del equipo llega directo aquí: las personas las pone el huésped, hasta el cupo de su cabaña. */}
+                {invite && !rows && type === invite.cabinTypeId && (
+                  <div role="group" aria-labelledby="invite-guests" className="rounded-lg bg-card-muted px-4 pt-3.5 pb-1">
+                    <h3 id="invite-guests" className="text-[1rem] font-bold">
+                      ¿Cuántas personas vienen?
+                    </h3>
+                    <p className="text-[.86rem] text-on-light-muted">{`Máximo ${inviteMax} en esta cabaña. El precio cambia según cuántas personas se alojan.`}</p>
+                    <Counter
+                      label="Adultos"
+                      sub="13 años o más"
+                      count={adults}
+                      decDisabled={adults <= 1}
+                      incDisabled={total >= inviteMax}
+                      onDec={() => setAdults(Math.max(1, adults - 1))}
+                      onInc={() => total < inviteMax && setAdults(adults + 1)}
+                    />
+                    <Counter
+                      label="Niños"
+                      sub="Hasta 12 años"
+                      count={children}
+                      decDisabled={children <= 0}
+                      incDisabled={total >= inviteMax}
+                      onDec={() => setChildren(Math.max(0, children - 1))}
+                      onInc={() => total < inviteMax && setChildren(children + 1)}
+                    />
+                  </div>
+                )}
                 <div className="grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2">
                   <Field id="f-name" label="Nombre completo" errId="e-name" error={errors.fullName} wide>
                     <input
@@ -1513,6 +1568,7 @@ function Wizard() {
               id="m409-btn"
               onClick={() => {
                 setModal409(false);
+                setInviteLeft(null);
                 setStep(1);
                 setCo(null);
                 setPick("out");

@@ -9,6 +9,7 @@ import {
   toCabinType,
   channelStayOf,
   toEmail,
+  toMenuItem,
   toNotification,
   toPayment,
   toProof,
@@ -49,6 +50,8 @@ const LOAD: Record<string, (sb: Db, keys: string[]) => Promise<{ key: string; ro
     (await sb.from("bathroom_blocks").select("*").in("id", keys).throwOnError()).data.map((r) => ({ key: r.id, row: toBathroomBlock(r) })),
   channelStays: async (sb, keys) =>
     (await sb.from("channel_stays").select("*").in("id", keys).throwOnError()).data.map((r) => ({ key: r.id, row: channelStayOf(r) })),
+  menu: async (sb, keys) =>
+    (await sb.from("menu_items").select("*").eq("kind", "breakfast").in("id", keys).throwOnError()).data.map((r) => ({ key: r.id, row: toMenuItem(r) })),
 };
 
 // GET /api/admin/sync/pull?cursor= → lo que cambió desde el cursor: filas actuales (upserts), filas que ya no existen (deletes)

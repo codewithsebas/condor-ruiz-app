@@ -6,6 +6,7 @@ import {
   BellIcon,
   BookingIcon,
   CalendarIcon,
+  CoffeeIcon,
   FileTextIcon,
   GiftIcon,
   GridIcon,
@@ -42,6 +43,7 @@ export type ModuleId =
   | "bloqueos"
   | "tarifas"
   | "decoraciones"
+  | "menu"
   | "finanzas"
   | "condiciones"
   | "correos"
@@ -147,6 +149,14 @@ export const MODULES: Record<ModuleId, Module> = {
     icon: GiftIcon,
     group: "Alojamiento",
     description: "Decoraciones con costo que se agregan, opcionales, a una reserva.",
+    perm: "rates",
+  },
+  menu: {
+    label: "Desayunos",
+    href: "/admin/menu",
+    icon: CoffeeIcon,
+    group: "Alojamiento",
+    description: "Lo que se ofrece de desayuno, con su precio, para elegir en cada reserva.",
     perm: "rates",
   },
   bloqueos: {
@@ -343,6 +353,7 @@ export const paths = {
   cabana: (id: string) => `/admin/cabanas/${encodeURIComponent(id)}`,
   tarifas: (q?: Query) => withQuery("/admin/tarifas", q),
   decoraciones: "/admin/decoraciones",
+  menu: "/admin/menu",
   contenido: (section?: ContentSectionId) => (section ? `/admin/contenido/${section}` : "/admin/contenido"),
   notificaciones: (q?: Query) => withQuery("/admin/notificaciones", q),
   configuracion: "/admin/configuracion",

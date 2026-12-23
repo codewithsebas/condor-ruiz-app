@@ -1,9 +1,11 @@
 // Cliente único de la API (navegador). Las escrituras del panel pasan por mutate: con el panel sin conexión activo (lib/offline)
 // quedan guardadas en este dispositivo antes de enviarse; si no, van directas.
 import { formOf, request, upload } from "@/lib/client/http";
+import type { BookingLink } from "@/lib/booking-link";
 import type { CabinTypeId } from "@/lib/config";
 import { cachedFile, cachedGet, mutate, onlineOnly } from "@/lib/offline/runtime";
 import type {
+  MenuItem,
   ActivityPage,
   GuestAccess,
   AdminAction,
@@ -78,7 +80,8 @@ export type Channels = { calendars: ChannelCalendar[]; stays: ChannelStay[]; res
 
 export const api = {
   cabinTypes: () => request<CabinType[]>("GET", "/cabin-types"),
-  availability: (q: { checkIn: string; checkOut: string; adults: number; children: number }) => request<Availability>("GET", "/availability", { query: q }),
+  availability: (q: { checkIn: string; checkOut: string; adults: number; children: number; type?: string; unidad?: number; k?: string }) =>
+    request<Availability>("GET", "/availability", { query: q }),
   calendar: (q: { cabinTypeId: CabinTypeId; from: string; to: string }) =>
     request<{ unavailableDates: string[] }>("GET", "/availability/calendar", { query: q }),
   createReservation: (body: ReservationInput) =>
@@ -112,6 +115,8 @@ export const api = {
     data: () => request<AdminData>("GET", "/admin/data"),
     // Enlace de pago en línea de una reserva (solo con conexión: la firma la hace el servidor).
     payLink: (code: string) => request<{ url: string }>("GET", "/admin/pay-link", { query: { code } }),
+    // Enlace para que el huésped complete y pague la reserva de una cabaña en unas fechas (con conexión: lo firma el servidor).
+    bookingLink: (b: BookingLink) => request<{ url: string }>("GET", "/admin/booking-link", { query: b }),
     action: (b: AdminAction) => {
       const direct = () => request<Reservation>("POST", "/admin/action", { body: b });
       // Pagos, plazo y cancelación de un grupo: con conexión (el reparto lo hace el servidor).
@@ -188,6 +193,13 @@ export const api = {
             body: { action: "invite", code, requestId },
           }),
         ),
+    },
+    // Menú de desayunos. Responde con el menú completo.
+    menu: {
+      create: (b: Omit<MenuItem, "id" | "sort">) => mutate("menu.create", b, () => request<MenuItem[] | ValidationError>("POST", "/admin/menu", { body: b })),
+      update: (b: MenuItem) => mutate("menu.update", b, () => request<MenuItem[] | ValidationError>("PUT", "/admin/menu", { body: b })),
+      reorder: (order: string[]) => mutate("menu.reorder", { order }, () => request<MenuItem[]>("PATCH", "/admin/menu", { body: { order } })),
+      remove: (id: string) => mutate("menu.delete", { id }, () => request<MenuItem[]>("DELETE", "/admin/menu", { query: { id } })),
     },
     decorations: {
       create: (b: Omit<Decoration, "id">) =>

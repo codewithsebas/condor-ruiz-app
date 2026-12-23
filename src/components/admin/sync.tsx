@@ -3,11 +3,11 @@
 // Estado de la sincronización para el usuario: el indicador del encabezado, la marca de cada registro y la página con lo pendiente
 // y lo que hay que revisar. Todo sale del motor (lib/offline/engine.ts); nada aquí bloquea la navegación.
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { AlertIcon, CheckIcon, ClockIcon, RefreshIcon, WarningIcon } from "@/components/ui/icons";
 import { useAdmin } from "@/components/admin/context";
 import { paths } from "@/components/admin/routes";
-import { Badge, Button, Callout, Card, CardHeader, EmptyState, PageHeader } from "@/components/admin/ui";
+import { Badge, Button, Callout, Card, CardHeader, EmptyState, IconButton, PageHeader } from "@/components/admin/ui";
 import type { SyncEngine, SyncStatus } from "@/lib/offline/engine";
 import { OPS, type Op } from "@/lib/offline/ops";
 
@@ -98,6 +98,44 @@ export function SyncChip({ compact = false }: { compact?: boolean }) {
         </span>
       )}
     </Link>
+  );
+}
+
+// Recargar: envía lo pendiente y trae lo último del servidor sin salir de la página ni perder lo que se está escribiendo.
+// `page`: junto a «Nueva reserva», con texto si hay ancho; `full`: en el menú del celular; si no, en el encabezado, solo el icono.
+export function ReloadButton({ place = "header", onDone }: { place?: "header" | "page" | "full"; onDone?: () => void }) {
+  const { sync, reload, toast, go } = useAdmin();
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    if (busy) return;
+    setBusy(true);
+    // Aunque responda enseguida, el giro se alcanza a ver.
+    await Promise.all([(sync ? sync.retryNow() : reload())?.catch(() => {}), new Promise((ok) => setTimeout(ok, 600))]);
+    setBusy(false);
+    onDone?.();
+    const s = sync?.status;
+    if (s?.authLost) return;
+    if (s?.network === "offline") return toast("Sin conexión: no se pudo recargar.", "error");
+    if (s?.conflicts) return toast(`Datos al día · ${s.conflicts} por revisar`, "ok", { label: "Revisar", onClick: () => go(paths.sincronizacion) });
+    if (s?.pending) return toast(`${s.pending === 1 ? "Queda 1 cambio" : `Quedan ${s.pending} cambios`} sin enviar. Se volverá a intentar solo.`, "error");
+    toast("Datos al día");
+  }
+  const icon = <RefreshIcon size={place === "header" ? 18 : 16} className={busy ? "animate-spin-fast" : ""} />;
+  if (place === "full")
+    return (
+      <Button icon={icon} onClick={run} aria-busy={busy || undefined} className="w-full">
+        {busy ? "Recargando…" : "Recargar"}
+      </Button>
+    );
+  return (
+    <>
+      {place === "page" && <Button icon={icon} data-gesture="refresh" aria-busy={busy || undefined} onClick={run} className="max-sm:hidden" />}
+      <span className={place === "page" ? "flex sm:hidden" : "flex"}>
+        <IconButton label="Recargar los datos" variant="secondary" data-gesture="refresh" aria-busy={busy || undefined} onClick={run}>
+          {icon}
+        </IconButton>
+      </span>
+    </>
   );
 }
 
@@ -203,8 +241,9 @@ function ConflictCard({ op }: { op: Op }) {
 }
 
 export function SyncCenter() {
-  const { sync } = useAdmin();
+  const { sync, toast } = useAdmin();
   const status = useSyncStatus(sync);
+  const [retrying, setRetrying] = useState(false);
   if (!sync)
     return (
       <>
@@ -215,6 +254,16 @@ export function SyncCenter() {
   const ops = sync.list();
   const conflicts = ops.filter((o) => o.state === "conflict");
   const pending = ops.filter((o) => o.state === "pending");
+  // Una importación con filas rechazadas no se reenvía: se lee y se cierra.
+  const retryable = conflicts.filter((o) => o.conflict?.code !== "IMPORT_PARTIAL");
+  const retryAll = async () => {
+    setRetrying(true);
+    for (const op of retryable) await sync.resolve(op.opId, "retry");
+    await sync.sync();
+    setRetrying(false);
+    const left = sync.status.conflicts;
+    toast(left ? `${left} ${left === 1 ? "sigue" : "siguen"} por revisar` : "Todo quedó sincronizado", left ? "error" : "ok");
+  };
   const c = chipOf(status);
   return (
     <>
@@ -222,7 +271,7 @@ export function SyncCenter() {
         title="Sincronización"
         description="Lo que está guardado en este dispositivo y aún no ha llegado al servidor."
         actions={
-          <Button icon={<RefreshIcon size={14} />} disabled={status.network === "offline" || status.syncing} onClick={() => void sync.probe()}>
+          <Button icon={<RefreshIcon size={14} />} disabled={status.network === "offline" || status.syncing} onClick={() => void sync.retryNow()}>
             Sincronizar ahora
           </Button>
         }
@@ -238,6 +287,20 @@ export function SyncCenter() {
             icon={<AlertIcon size={18} />}
             title={`Por revisar (${conflicts.length})`}
             subtitle="El servidor no los aceptó. No se han perdido: decide qué hacer con cada uno."
+            actions={
+              retryable.length > 1 ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<RefreshIcon size={14} />}
+                  loading={retrying}
+                  disabled={retrying || status.network === "offline"}
+                  onClick={() => void retryAll()}
+                >
+                  Reintentar todo
+                </Button>
+              ) : undefined
+            }
           />
           <ul className="flex flex-col gap-2.5">
             {conflicts.map((op) => (

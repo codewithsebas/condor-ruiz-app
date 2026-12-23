@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { BanIcon, BookingIcon, ClockIcon, LogoutIcon, PlusIcon } from "@/components/ui/icons";
+import { BanIcon, BookingIcon, ClockIcon, LinkIcon, LogoutIcon, PlusIcon } from "@/components/ui/icons";
 import { channelStayIdOf, isChannelBlock, isClosureBlock, isFromBooking, nightlyRate } from "@/lib/booking";
+import { mealSummary } from "@/lib/meals";
 import { addDays, cop, fmtDate, nightsBetween, plural, statusOf } from "@/lib/format";
 import { pendingOf } from "@/lib/admin-metrics";
 import { fmtTime } from "@/lib/site";
 import type { Block } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
 import { type BlockDraft, editBlockDraft, newBlockDraft } from "@/components/admin/block-editor";
+import type { LinkDraft } from "@/components/admin/booking-link";
 import { type NewReservationDraft } from "@/components/admin/new-reservation";
 import { paths } from "@/components/admin/routes";
 import { fmtHold } from "@/components/admin/shared";
@@ -22,6 +24,7 @@ export function DayAgenda({
   day,
   rows,
   onNew,
+  onLink,
   onBlock,
   onStay,
   onOpen,
@@ -29,6 +32,7 @@ export function DayAgenda({
   day: string;
   rows: Unit[];
   onNew: (d: NewReservationDraft) => void;
+  onLink: (d: LinkDraft) => void; // enlace para que el huésped complete la reserva
   onBlock: (d: BlockDraft) => void; // crear o editar un bloqueo
   onStay: (id: string) => void; // noche de Booking: completar los datos del huésped
   onOpen: (code: string) => void;
@@ -67,6 +71,7 @@ export function DayAgenda({
                 <LogoutIcon size={15} className="text-ink-muted" />
                 <span className="min-w-0 flex-1 truncate">
                   Sale <strong>{leaving.guest.fullName}</strong> · check-out {fmtTime(data.site.settings.checkOutTime)}
+                  {leaving.breakfast && <span className="block truncate text-ink-muted">{`Desayuno: ${mealSummary(leaving.breakfast)}`}</span>}
                 </span>
               </Link>
             )}
@@ -88,6 +93,7 @@ export function DayAgenda({
                   {stay.code} · {plural(stay.adults + stay.children, "huésped", "huéspedes")}
                   {arriving && stay.estimatedArrival ? ` · llega ${stay.estimatedArrival}` : ""}
                 </span>
+                {stay.breakfast && <span className="text-[12.5px] font-medium text-ink">{`Desayuno: ${mealSummary(stay.breakfast)}`}</span>}
                 <span className="flex items-center gap-2">
                   <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/20">
                     <span className="block h-full rounded-full bg-ink" style={{ width: `${(night / total) * 100}%` }} />
@@ -141,6 +147,9 @@ export function DayAgenda({
                       onClick={() => onNew({ cabinTypeId: u.cabin.id, unit: u.unit, checkIn: day, checkOut: addDays(day, 1) })}
                     >
                       Reservar
+                    </Button>
+                    <Button size="sm" icon={<LinkIcon size={13} />} onClick={() => onLink({ type: u.cabin.id, unit: u.unit, from: day, to: addDays(day, 1) })}>
+                      Enlace
                     </Button>
                     <Button size="sm" variant="ghost" icon={<BanIcon size={14} />} onClick={() => onBlock(newBlockDraft(u.cabin.id, u.unit, day))}>
                       Bloquear

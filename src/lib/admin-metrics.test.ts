@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finance } from "@/lib/admin-metrics";
+import { finance, nightOccupancy } from "@/lib/admin-metrics";
 import type { CabinType, ChannelStay, Reservation } from "@/lib/types";
 
 const CABINS = [
@@ -62,5 +62,26 @@ describe("ocupación con las noches de Booking", () => {
   });
   it("respeta el filtro de cabaña", () => {
     expect(fin([stay()], [], "familiar")).toMatchObject({ occupied: 0, available: 10 });
+  });
+});
+
+describe("ocupación de una noche", () => {
+  const night = (extra: object) =>
+    nightOccupancy({ reservations: [], blocks: [], channelStays: [], cabinTypes: CABINS.map((c) => ({ ...c, activa: true })), ...extra }, "2030-01-04");
+  const block = (unit: number) => ({ id: `b${unit}`, cabinTypeId: "doble", unit, from: "2030-01-04", to: "2030-01-05", reason: "Mantenimiento", notes: "" });
+
+  it("solo con bloqueos es 0 %: no son estadías ni cabañas por vender", () => {
+    expect(night({ blocks: [block(1), block(2)] })).toEqual({ busy: 0, blocked: 2, total: 1, pc: 0 });
+  });
+  it("un cierre de Booking es un bloqueo y una estadía de Booking, ocupación", () => {
+    expect(night({ channelStays: [stay({ closure: true })] })).toEqual({ busy: 0, blocked: 1, total: 2, pc: 0 });
+    expect(night({ channelStays: [stay()] })).toEqual({ busy: 1, blocked: 0, total: 3, pc: 33 });
+  });
+  it("la noche de salida no cuenta y una reserva que se cruza con un bloqueo cuenta una vez", () => {
+    expect(night({ reservations: [res("2030-01-01", "2030-01-04")] }).busy).toBe(0);
+    expect(night({ reservations: [res("2030-01-04", "2030-01-06")], blocks: [block(1), block(2)] })).toEqual({ busy: 1, blocked: 1, total: 2, pc: 50 });
+  });
+  it("todo bloqueado no divide por cero", () => {
+    expect(night({ blocks: [block(1), block(2), { ...block(1), cabinTypeId: "familiar" }] })).toEqual({ busy: 0, blocked: 3, total: 0, pc: 0 });
   });
 });

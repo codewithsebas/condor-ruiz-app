@@ -3,7 +3,18 @@ import type { AdminData, PanelUser } from "@/lib/types";
 import type { SiteContent } from "@/lib/site";
 
 export type ListCollection =
-  "reservations" | "blocks" | "cabinTypes" | "seasons" | "proofs" | "payments" | "emails" | "notifications" | "bathrooms" | "bathroomBlocks" | "channelStays";
+  | "reservations"
+  | "blocks"
+  | "cabinTypes"
+  | "seasons"
+  | "proofs"
+  | "payments"
+  | "emails"
+  | "notifications"
+  | "bathrooms"
+  | "bathroomBlocks"
+  | "channelStays"
+  | "menu";
 export type Collection = ListCollection | "clients" | "site";
 export type Row = { collection: Collection; key: string; row: unknown };
 
@@ -24,6 +35,7 @@ export const LISTS: { [K in ListCollection]: Spec<AdminData[K][number]> } = {
   bathrooms: { key: (r) => r.id, order: (a, b) => text(a.name, b.name) },
   bathroomBlocks: { key: (r) => r.id, order: (a, b) => text(a.from, b.from) },
   channelStays: { key: (r) => r.id, order: (a, b) => text(a.checkIn, b.checkIn) },
+  menu: { key: (r) => r.id, order: (a, b) => a.sort - b.sort },
 };
 const LIST_NAMES = Object.keys(LISTS) as ListCollection[];
 
@@ -71,6 +83,7 @@ export function dataOf(rows: Row[], me: PanelUser): AdminData | null {
     bathrooms: list("bathrooms"),
     bathroomBlocks: list("bathroomBlocks"),
     channelStays: list("channelStays"),
+    menu: list("menu"),
   };
 }
 

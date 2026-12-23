@@ -22,6 +22,7 @@ import {
   tierPrice,
   normalizePhone,
   unitFree,
+  freeCabins,
   validateReservation,
   withTotal,
   type Occupancy,
@@ -186,6 +187,31 @@ describe("agregar personas", () => {
       "Total: $320.000 → $400.000",
     );
     expect(addedGuestsNote(direct, { adults: 2, children: 0, quote: direct.quote }, ["Ana Pérez"])).toContain("sin cobro adicional");
+  });
+});
+
+describe("freeCabins", () => {
+  const cabins = [
+    { id: "doble", units: 2, maxPersonas: 2 },
+    { id: "familiar", units: 1, maxPersonas: 5 },
+  ];
+  const occ = {
+    reservations: [{ code: "A", cabinTypeId: "doble", unit: 1, checkIn: "2026-12-26", checkOut: "2026-12-28", status: "confirmed" as const }],
+    blocks: [{ cabinTypeId: "familiar", unit: 1, from: "2026-12-30", to: "2026-12-30" }],
+  };
+  it("solo propone las que están libres todas las noches", () => {
+    expect(freeCabins(occ, cabins, "2026-12-26", "2026-12-28", 2)).toEqual([
+      { cabinTypeId: "doble", unit: 2 },
+      { cabinTypeId: "familiar", unit: 1 },
+    ]);
+    expect(freeCabins(occ, cabins, "2026-12-28", "2026-12-31", 2)).toEqual([
+      { cabinTypeId: "doble", unit: 1 },
+      { cabinTypeId: "doble", unit: 2 },
+    ]);
+  });
+  it("no propone una donde no caben", () => {
+    expect(freeCabins(occ, cabins, "2026-12-26", "2026-12-28", 3)).toEqual([{ cabinTypeId: "familiar", unit: 1 }]);
+    expect(freeCabins(occ, cabins, "2026-12-29", "2026-12-31", 3)).toEqual([]);
   });
 });
 

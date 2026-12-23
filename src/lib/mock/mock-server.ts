@@ -38,6 +38,7 @@ import {
   checkAddGuests,
   quoteWithAddedGuests,
 } from "@/lib/booking";
+import { inviteOf, linkUrl, otherUnits, validLink } from "@/lib/booking-link";
 import { config } from "@/lib/config";
 import { can, canManageRole, isAdminRole, type Permission } from "@/lib/permissions";
 import { MOCK_DB_KEY } from "@/lib/mock/keys";
@@ -65,9 +66,11 @@ import {
   type ReviewSettings,
   type ReviewStage,
 } from "@/lib/reviews";
+import { cleanMeal, cleanMenuItem, invalidMenuItem } from "@/lib/meals";
 import { defaultContent, defaultTexts, mergeTexts, type Decoration, type SiteContent, type SiteService } from "@/lib/site";
 import { mergeTheme } from "@/lib/theme";
 import type {
+  MenuItem,
   ActivityAction,
   ActivityEntry,
   ActivityPage,
@@ -127,6 +130,7 @@ type Db = {
   site?: SiteContent;
   // Se agregan al cargar si la base simulada se creó antes de existir.
   bathrooms?: Bathroom[];
+  menu?: MenuItem[];
   bathroomBlocks?: BathroomBlock[];
   employees?: Employee[];
   booking?: BookingInboxItem[];
@@ -436,7 +440,7 @@ const webOcc = (db: Db, from: string, to: string) => {
 
 // Cabañas de una reserva nueva con varias: cada una toma su unidad y la siguiente del mismo tipo ya no la ve.
 function allocateUnits(db: Db, cabins: { cabinTypeId: string; unit?: number | null }[], ci: string, co: string, web = false): number[] | null {
-  const o = web ? webOcc(db, ci, co) : occ(db);
+  const o = web && !cabins[0].unit ? webOcc(db, ci, co) : occ(db); // con un enlace del equipo, también las que no se ofrecen en la web
   const units: number[] = [];
   for (const c of cabins) {
     const n = unitsOf(db)[c.cabinTypeId] ?? 0;
@@ -766,6 +770,7 @@ const ACTIVITY_ENTITY: [string, string][] = [
   ["/admin/photos", "site_photos"],
   ["/admin/services", "site_services"],
   ["/admin/decorations", "decorations"],
+  ["/admin/menu", "menu_items"],
   ["/admin/employees", "employees"],
   ["/admin/channels", "channel_calendars"],
   ["/admin/booking", "booking_inbox"],
@@ -890,10 +895,13 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
   if (method === "GET" && path === "/availability/calendar")
     return ok({ unavailableDates: unavailableDates(webOcc(db, q.from, q.to), unitsOf(db)[q.cabinTypeId] ?? 0, q.cabinTypeId, q.from, q.to) });
 
-  if (method === "GET" && path === "/availability")
-    return ok(
-      availability(webOcc(db, q.checkIn, q.checkOut), activeTypes(db), unitsOf(db), q.checkIn, q.checkOut, (+q.adults || 0) + (+q.children || 0), db.seasons),
-    );
+  if (method === "GET" && path === "/availability") {
+    const invite = inviteOf({ get: (k) => q[k] ?? null });
+    const web = invite
+      ? { ...occ(db), blocks: [...occ(db).blocks, ...otherUnits(unitsOf(db)[invite.cabinTypeId] ?? 0, invite)] }
+      : webOcc(db, q.checkIn, q.checkOut);
+    return ok(availability(web, activeTypes(db), unitsOf(db), q.checkIn, q.checkOut, (+q.adults || 0) + (+q.children || 0), db.seasons));
+  }
 
   if (method === "POST" && path === "/reservations") {
     const body = opts.body as ReservationInput;
@@ -916,7 +924,10 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     const addons = pickAddons(body.addons, siteOf(db).decorations);
     if (!addons) f.addons = "Alguna decoración ya no está disponible. Vuelve a elegirlas.";
     if (Object.keys(f).length || !addons) return invalid(f);
-    const cabins = [{ cabinTypeId: body.cabinTypeId, adults: body.adults, children: body.children }, ...(body.more ?? [])];
+    const cabins = [
+      { cabinTypeId: body.cabinTypeId, adults: body.adults, children: body.children, unit: body.more?.length ? null : (body.invite?.unit ?? null) },
+      ...(body.more ?? []),
+    ];
     const units = allocateUnits(db, cabins, body.checkIn, body.checkOut, true);
     if (!units) return { status: 409, data: { error: "DATES_UNAVAILABLE" } };
     const unit = units[0];
@@ -1069,6 +1080,7 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
       bathrooms: bathroomsOf(db).bathrooms,
       bathroomBlocks: bathroomsOf(db).blocks,
       channelStays: [],
+      menu: db.menu ?? [],
     });
   // Plantillas de correo (Correos): en el modo simulado solo se guardan; no se envía nada.
   if (method === "GET" && path === "/admin/email-templates") return ok(db.emailTemplates ?? []);
@@ -1259,7 +1271,34 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
     save(db);
     return ok(site.decorations);
   }
+  // Menú de desayunos (mismas reglas que /api/admin/menu).
+  if (path === "/admin/menu") {
+    const no = deny("rates");
+    if (no) return no;
+    const b = (opts.body ?? {}) as Partial<MenuItem> & { order?: string[] };
+    const menu = db.menu ?? [];
+    const item = cleanMenuItem(b);
+    if (method === "POST" || method === "PUT") {
+      const errs = invalidMenuItem(item);
+      if (Object.keys(errs).length) return invalid(errs);
+    }
+    const last = Math.max(0, ...menu.map((m) => m.sort));
+    if (method === "POST") db.menu = [...menu, { id: b.id ?? crypto.randomUUID(), ...item, sort: last + 1 }];
+    else if (method === "PUT") db.menu = menu.map((m) => (m.id === b.id ? { ...m, ...item } : m));
+    else if (method === "PATCH") db.menu = menu.map((m) => (b.order?.includes(m.id) ? { ...m, sort: b.order.indexOf(m.id) + 1 } : m));
+    else if (method === "DELETE") db.menu = menu.filter((m) => m.id !== q.id);
+    db.menu = [...(db.menu ?? [])].sort((x, y) => x.sort - y.sort);
+    save(db);
+    return ok(db.menu);
+  }
   // Pagos en línea: la firma del enlace la hace el servidor real.
+  if (path === "/admin/booking-link") {
+    const link = { cabinTypeId: q.cabinTypeId, unit: Number(q.unit), checkIn: q.checkIn, checkOut: q.checkOut };
+    if (!validLink(link, todayISO())) return { status: 400, data: { error: "INVALID_BODY" } };
+    if (!unitFree(occ(db), unitsOf(db)[link.cabinTypeId] ?? 0, link.cabinTypeId, link.unit, link.checkIn, link.checkOut))
+      return { status: 409, data: { error: "DATES_UNAVAILABLE" } };
+    return ok({ url: linkUrl(location.origin, { ...link, k: "simulado" }) });
+  }
   if (path === "/admin/pay-link" || path.startsWith("/payments")) return { status: 503, data: { error: "PAYMENTS_DISABLED" } };
   if (path === "/admin/photos" || path === "/admin/cabins/photos" || path === "/admin/profile/photo" || path === "/admin/proofs" || path === "/admin/push")
     return { status: 501, data: { error: "NOT_AVAILABLE_IN_MOCK" } };
@@ -1424,6 +1463,10 @@ async function handle(method: string, path: string, opts: MockRequest): Promise<
       if (r.adults + r.children > type.maxPersonas) return { status: 422, data: { error: "OVER_CAPACITY" } };
       if (!unitFree(occ(db), type.units, type.id, unit, r.checkIn, r.checkOut, r.code)) return { status: 409, data: { error: "DATES_UNAVAILABLE" } };
       Object.assign(r, { cabinTypeId: type.id, unit });
+    } else if (body.action === "breakfast") {
+      const meal = cleanMeal((opts.body as { meal: unknown }).meal);
+      if (meal === undefined) return { status: 400, data: { error: "INVALID_BODY" } };
+      r.breakfast = meal;
     } else if (body.action === "adjust") {
       const b = opts.body as { adults: number; children: number; total: number };
       const type = db.cabins.find((c) => c.id === r.cabinTypeId)!;

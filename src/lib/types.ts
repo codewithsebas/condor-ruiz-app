@@ -138,6 +138,7 @@ export type ReservationInput = {
   consents: { policies: boolean; dataProcessing: boolean; marketing: boolean };
   captchaToken?: string;
   website?: string;
+  invite?: { unit: number; k: string }; // vino con un enlace del equipo: la cabaña concreta y la firma (lib/booking-link)
 };
 
 export type Note = { at: string; text: string };
@@ -204,7 +205,7 @@ export type PaymentProof = {
   createdAt: string;
 };
 
-export type Reservation = Omit<ReservationInput, "addons"> & {
+export type Reservation = Omit<ReservationInput, "addons" | "invite"> & {
   version?: number;
   code: string;
   unit: number;
@@ -228,7 +229,16 @@ export type Reservation = Omit<ReservationInput, "addons"> & {
   groupCode?: string | null; // reserva con varias cabañas: código de la principal (la principal tiene el suyo)
   companions?: Companion[]; // los demás huéspedes; en un grupo, los mismos en todas las cabañas
   addons?: ReservationAddon[]; // decoraciones con costo; en un grupo, solo en la principal
+  breakfast?: Meal | null; // desayuno pedido; null: ninguno
 };
+
+// Desayuno de una reserva: para cuántas personas (las que sean, no tienen que ser las de la reserva), a qué hora
+// ("HH:MM") y lo que pidió cada una, en orden (sin `picks`: nadie ha elegido). Reglas y textos: lib/meals.
+export type MealItem = { id: string | null; name: string; price: number; qty: number }; // copiado del menú al pedirlo; `price`: el de uno
+export type MealPick = { who: string; items: MealItem[]; note: string }; // lo que pidió una persona: todo lo que quiera
+export type Meal = { people: number; time: string; picks?: MealPick[] };
+// Algo del menú (panel → Desayunos). `price` en pesos; 0: sin costo.
+export type MenuItem = { id: string; name: string; description: string; price: number; visible: boolean; sort: number; version?: number };
 
 // Cuerpo de POST /admin/reservations: reserva tomada por el equipo. Queda sin confirmar (y sin apartar fechas) hasta que
 // el equipo registre el abono o el pago total.
@@ -357,6 +367,7 @@ export type AdminData = {
   bathrooms: Bathroom[];
   bathroomBlocks: BathroomBlock[];
   channelStays: ChannelStay[]; // noches ocupadas en Booking.com (lib/server/channels)
+  menu: MenuItem[]; // lo que se ofrece de desayuno, también lo oculto
 };
 
 /* ───────────── Equipo ───────────── */
@@ -559,6 +570,8 @@ export type AdminAction =
   // se suman, el que vio quien confirmó. Directas: se suma al total. De un canal (Booking): aparte, como cobro en la finca.
   | { code: string; action: "add_guests"; adults: number; children: number; extra: number; companions: Companion[] }
   | { code: string; action: "note"; text: string }
+  // Registrar, cambiar o quitar (null) el desayuno.
+  | { code: string; action: "breakfast"; meal: Meal | null }
   // Corregir o completar los datos del huésped (p. ej. el documento de una reserva importada).
   | { code: string; action: "guest"; guest: Guest; companions?: Companion[] }
   // Decoraciones de la reserva (ids del catálogo): reemplaza la lista y ajusta el total.

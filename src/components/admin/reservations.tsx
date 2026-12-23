@@ -18,7 +18,7 @@ import { NewReservationDialog } from "@/components/admin/new-reservation";
 import { Paginator, usePaged } from "@/components/admin/paginator";
 import { MODULES, paths } from "@/components/admin/routes";
 import { ARRIVING, DEPARTING, adminInput, createdShort, norm, rowOf } from "@/components/admin/shared";
-import { SyncMark } from "@/components/admin/sync";
+import { ReloadButton, SyncMark } from "@/components/admin/sync";
 import { useReservationActions } from "@/components/admin/reservation-detail";
 import { ACTION_ICON, ActionMenu, inMenu, type ActionKind } from "@/components/admin/action-menu";
 import { Badge, Button, EmptyState, IconButton, ModalPresence, Segmented, enter, iconButtonClass } from "@/components/admin/ui";
@@ -126,6 +126,7 @@ export function ReservationsView() {
               Limpiar filtros
             </Button>
           )}
+          <ReloadButton place="page" />
           <Button variant="primary" icon={<PlusIcon size={15} />} onClick={() => setCreating(true)}>
             Nueva reserva
           </Button>

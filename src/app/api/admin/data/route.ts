@@ -3,6 +3,7 @@ import {
   loadBathrooms,
   loadCabinTypes,
   loadClients,
+  loadMenu,
   loadPanelChannelStays,
   loadSeasons,
   runDeadlines,
@@ -38,6 +39,7 @@ export const GET = route(async (req: NextRequest) => {
     { data: notifications },
     baths,
     channelStays,
+    menu,
   ] = await Promise.all([
     sb.from("reservations").select("*, reservation_notes(text, created_at)").order("check_in", { ascending: false }).throwOnError(),
     sb.from("blocks").select("*").order("from_date").throwOnError(),
@@ -51,6 +53,7 @@ export const GET = route(async (req: NextRequest) => {
     sb.from("admin_notifications").select("*").order("created_at", { ascending: false }).limit(150).throwOnError(),
     loadBathrooms(sb),
     loadPanelChannelStays(sb),
+    loadMenu(sb),
   ]);
   // Correos que fallaron y ya les toca reintentar: se envían después de responder.
   if (emails.some((e) => e.status === "failed" || e.status === "pending")) after(() => processOutbox(siteUrl(originOf(req))));
@@ -73,5 +76,6 @@ export const GET = route(async (req: NextRequest) => {
     bathrooms: baths.bathrooms,
     bathroomBlocks: baths.blocks,
     channelStays,
+    menu,
   });
 });

@@ -1,7 +1,9 @@
 import { after, type NextRequest } from "next/server";
 import { computeQuote, depositDueAt, offWebBlocks, pickAddons, validateExtraCabins, validateReservation, withAddons } from "@/lib/booking";
 import { todayISO } from "@/lib/format";
+import { checkLink } from "@/lib/server/booking-link";
 import { loadDecorations, loadGroupRows, loadPricing, runDeadlines, toPublic, toPublicGroup } from "@/lib/server/db";
+import { env } from "@/lib/server/env";
 import { fail, json, readJson, route } from "@/lib/server/http";
 import { processOutbox } from "@/lib/server/mailer";
 import { holdGroup, holdReservation } from "@/lib/server/reservations";
@@ -69,7 +71,10 @@ export const POST = route(async (req: NextRequest) => {
   };
 
   // Por la web no se toman las cabañas que solo se reservan desde el panel.
-  const closed = offWebBlocks(types, b.checkIn, b.checkOut);
+  // Con un enlace del equipo (firmado), justo la que eligió, aunque sea una de esas.
+  const link = { cabinTypeId: type.id, unit: Number(b.invite?.unit), checkIn: b.checkIn, checkOut: b.checkOut, k: b.invite?.k ?? "" };
+  const invited = b.invite && !b.more?.length && checkLink(env.payLinkSecret, link) ? link.unit : null;
+  const closed = offWebBlocks(types, b.checkIn, b.checkOut).filter((x) => x.cabinTypeId !== type.id || x.unit !== invited);
 
   // Reserva con varias cabañas: mismas fechas y huésped; cada una con sus personas y su tarifa.
   if (b.more?.length) {
@@ -104,7 +109,7 @@ export const POST = route(async (req: NextRequest) => {
     return fail(409, "DATES_UNAVAILABLE");
   }
 
-  const held = await holdReservation(sb, row, { units: units[type.id] ?? 0, closed });
+  const held = await holdReservation(sb, row, { units: units[type.id] ?? 0, unit: invited, closed });
   if ("row" in held) {
     // La base de datos encoló la «Reserva recibida» para el huésped y el aviso al negocio: salen después de responder.
     after(() => processOutbox(siteUrl(originOf(req))));

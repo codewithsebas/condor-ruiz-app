@@ -43,6 +43,7 @@ import {
   ClientDetailSkeleton,
   ContentSkeleton,
   DecorationsSkeleton,
+  MenuSkeleton,
   EmployeesSkeleton,
   FinanceSkeleton,
   ProfileSkeleton,
@@ -107,6 +108,8 @@ export function ModuleSkeleton() {
       return <RatesSkeleton />;
     case "decoraciones":
       return <DecorationsSkeleton />;
+    case "menu":
+      return <MenuSkeleton />;
     case "correos":
       return <EmailsSkeleton />;
     case "finanzas":
@@ -180,11 +183,11 @@ export function DashboardSkeleton() {
         </div>
         <div className="flex items-center gap-2">
           <IconBtn>
-            <RefreshIcon size={17} />
-          </IconBtn>
-          <IconBtn>
             <CalendarIcon size={17} />
           </IconBtn>
+          <Btn icon={<RefreshIcon size={16} />} className="max-sm:hidden">
+            Recargar
+          </Btn>
           <Btn variant="primary" icon={<PlusIcon size={14} />}>
             Nueva reserva
           </Btn>
@@ -483,9 +486,14 @@ export function ReservationsSkeleton() {
         eyebrow={MODULES.reservas.description}
         title={MODULES.reservas.label}
         actions={
-          <Btn variant="primary" icon={<PlusIcon size={15} />}>
-            Nueva reserva
-          </Btn>
+          <div className="flex items-center gap-2">
+            <Btn icon={<RefreshIcon size={16} />} className="max-sm:hidden">
+              Recargar
+            </Btn>
+            <Btn variant="primary" icon={<PlusIcon size={15} />}>
+              Nueva reserva
+            </Btn>
+          </div>
         }
       />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
@@ -770,9 +778,12 @@ export function CalendarSkeleton() {
           <h1 className="text-[13px] font-medium text-ink-muted">{MODULES.calendario.label}</h1>
           <Line w="12ch" className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold" />
         </div>
-        <Btn variant="primary" icon={<PlusIcon size={15} />} className="sm:mr-1.5 sm:w-[200px]">
-          Nueva reserva
-        </Btn>
+        <div className="flex items-center gap-2 sm:mr-1.5">
+          <Btn icon={<RefreshIcon size={16} />} className="max-sm:hidden" />
+          <Btn variant="primary" icon={<PlusIcon size={15} />} className="sm:w-[200px]">
+            Nueva reserva
+          </Btn>
+        </div>
       </header>
       <div className="flex flex-wrap items-center gap-2 rounded-[28px] bg-paper p-1.5 ring-1 ring-line ring-inset sm:rounded-full">
         <div className="min-w-0 flex-1 sm:w-[184px] sm:flex-none">

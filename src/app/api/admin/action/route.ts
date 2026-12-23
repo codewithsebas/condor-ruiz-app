@@ -16,6 +16,7 @@ import {
   validateGuest,
 } from "@/lib/booking";
 import { addDays, isISO, nightsBetween } from "@/lib/format";
+import { cleanMeal } from "@/lib/meals";
 import { isExclusionViolation, loadCabinTypes, loadDecorations, loadDepositPct, loadOccupancy, loadSeasons, toReservation } from "@/lib/server/db";
 import { baseVersionOf, businessError, fail, json, occurredAtOf, opIdOf, operationDay, readJson, requireStaff, syncRoute } from "@/lib/server/http";
 import { processOutbox } from "@/lib/server/mailer";
@@ -121,6 +122,13 @@ export const POST = syncRoute(async (req: NextRequest) => {
       // Repetir la misma operación no agrega otra nota (client_op_id es único).
       const { error: noteErr } = await sb.from("reservation_notes").insert({ reservation_code: current.code, text, client_op_id: opId });
       if (noteErr && noteErr.code !== "23505") throw noteErr;
+    } else if (b.action === "breakfast") {
+      const meal = cleanMeal(b.meal);
+      if (meal === undefined) return fail(400, "INVALID_BODY");
+      const { error: saveErr } = await sb.from("reservations").update({ breakfast: meal }).eq("code", current.code);
+      // La base de datos aún no tiene la columna (migraciones 20261222…): se dice claro y la cola no lo reintenta.
+      if (saveErr?.code === "PGRST204") return fail(422, "MEAL_UNAVAILABLE");
+      if (saveErr) throw saveErr;
     } else if (b.action === "extend_hold") {
       // Todo el grupo o nada: si alguna ya no tiene cabaña libre, NO_AVAILABILITY; si ya pasó el día de llegada, HOLD_TOO_SHORT.
       await sb.rpc("renew_hold", { p_code: current.code }).throwOnError();

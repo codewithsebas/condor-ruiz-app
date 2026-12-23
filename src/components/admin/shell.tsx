@@ -34,7 +34,7 @@ import { Onboarding } from "@/components/admin/onboarding";
 import { CONTENT_SECTIONS, MODULES, MODULE_IDS, NAV_GROUPS, canOpen, clientKeyOf, legacyPath, moduleOf, paths, type ModuleId } from "@/components/admin/routes";
 import { AccessDenied, AccountMenu } from "@/components/admin/account";
 import { GlobalSearch } from "@/components/admin/global-search";
-import { SyncChip } from "@/components/admin/sync";
+import { ReloadButton, SyncChip } from "@/components/admin/sync";
 import { type Ask, type ConfirmCfg, adminInput } from "@/components/admin/shared";
 import {
   Button,
@@ -756,6 +756,8 @@ function Panel({
     [data, setData, load, ask, showToast, go, openReservation, authError, logout, live, engine, today, now, cabinMap],
   );
 
+  // Estas páginas llevan «Recargar» junto a «Nueva reserva»; en las demás va en el encabezado.
+  const ownReload = mod === "dashboard" || mod === "calendario" || (mod === "reservas" && !pathname.split("/")[3]);
   const badges: Badges = {
     reservas: { n: data.reservations.filter((r) => r.status === "pending_deposit").length, label: "pendientes de abono" },
     // Lo que pide acción en Pagos: comprobantes por revisar.
@@ -813,6 +815,12 @@ function Panel({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <SyncChip compact />
+                  {/* En el celular no cabe: va en el menú. */}
+                  {!ownReload && (
+                    <span className="flex max-sm:hidden">
+                      <ReloadButton />
+                    </span>
+                  )}
                   <ThemeMenu />
                   <IconButton
                     label={searching ? "Cerrar la búsqueda" : "Buscar"}
@@ -845,6 +853,11 @@ function Panel({
                   <span {...enter(1, "down")}>
                     <SyncChip />
                   </span>
+                  {!ownReload && (
+                    <span {...enter(1.3, "down")} className="flex">
+                      <ReloadButton />
+                    </span>
+                  )}
                   <span {...enter(1.6, "down")} className="flex">
                     <ThemeMenu />
                   </span>
@@ -907,6 +920,9 @@ function Panel({
                   </div>
                   <div className="nav-fade no-scrollbar flex-1 overflow-y-auto px-3 pb-4">
                     <NavList current={mod} badges={badges} role={data.me.role} onNavigate={() => setMenu(false)} />
+                  </div>
+                  <div className="flex-none px-5 pt-2 pb-5 sm:hidden">
+                    <ReloadButton place="full" onDone={() => setMenu(false)} />
                   </div>
                 </div>
               </Modal>

@@ -19,12 +19,19 @@ export const GET = route(async (req: NextRequest) => {
 
   const sb = createServiceClient();
   await runDeadlines();
-  const [{ types, units, seasons, depositPct }, occ] = await Promise.all([loadPricing(sb), loadOccupancy(sb, ci, addDays(co, -1))]);
-  // Las cabañas que solo se reservan desde el panel cuentan como ocupadas.
-  // Con un enlace del equipo (firmado), de esa cabaña cuenta solo la unidad que eligió, aunque no se ofrezca en la web.
+  // Con un enlace del equipo (firmado), de esa cabaña cuenta solo la unidad que eligió, aunque no se ofrezca en la web; lo que
+  // apartó el propio enlace es para este huésped.
   const sent = inviteOf(p);
   const invite = sent && checkLink(env.payLinkSecret, sent) ? sent : null;
+  const [{ types, units, seasons, depositPct }, { heldUntil, ...occ }] = await Promise.all([
+    loadPricing(sb),
+    loadOccupancy(sb, ci, addDays(co, -1), undefined, invite),
+  ]);
+  // Las cabañas que solo se reservan desde el panel cuentan como ocupadas.
   const closed = offWebBlocks(types, ci, co).filter((b) => b.cabinTypeId !== invite?.cabinTypeId || b.unit !== invite.unit);
   const web = { ...occ, blocks: [...occ.blocks, ...closed, ...(invite ? otherUnits(units[invite.cabinTypeId] ?? 0, invite) : [])] };
-  return json(availability(web, types, units, ci, co, guests, seasons, depositPct));
+  return json({
+    ...availability(web, types, units, ci, co, guests, seasons, depositPct),
+    ...(heldUntil && { heldUntil, serverNow: new Date().toISOString() }),
+  });
 });

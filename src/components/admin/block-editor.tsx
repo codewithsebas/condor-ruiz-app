@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { BanIcon, CheckIcon, TrashIcon, WarningIcon } from "@/components/ui/icons";
 import { BLOCK_REASONS, busyBlocks, cabinName, clashingReservations } from "@/lib/booking";
 import { unitMarks } from "@/lib/admin-metrics";
+import { isLinkHold } from "@/lib/booking-link";
 import { api } from "@/lib/client/api";
 import { addDays, fmtDate, nightsBetween, plural } from "@/lib/format";
 import { can } from "@/lib/permissions";
@@ -45,23 +46,27 @@ export const BLOCK_STRIPES =
 // Pide confirmación y elimina el bloqueo; `onDone` se llama cuando ya se borró.
 export function useRemoveBlock() {
   const { ask, cabinLabel } = useAdmin();
-  return (b: Block, onDone: () => void) =>
+  return (b: Block, onDone: () => void) => {
+    const link = isLinkHold(b); // lo apartó un enlace de reserva
     ask({
-      title: "Eliminar bloqueo",
-      text: `Las fechas de ${cabinLabel(b.cabinTypeId, b.unit)} quedarán disponibles para reservar en el sitio.`,
+      title: link ? "Liberar fechas" : "Eliminar bloqueo",
+      text: `Las fechas de ${cabinLabel(b.cabinTypeId, b.unit)} quedarán disponibles para reservar en el sitio.${
+        link ? " Quien tenga el enlace podrá usarlo solo mientras nadie más las tome." : ""
+      }`,
       details: [
-        { k: "Fechas", v: `${fmtDate(b.from, true)} → ${fmtDate(b.to, true)}` },
+        { k: "Fechas", v: `${fmtDate(b.from, true)} → ${fmtDate(link ? addDays(b.to, 1) : b.to, true)}` },
         { k: "Motivo", v: b.notes ? `${b.reason} · ${b.notes}` : b.reason },
       ],
-      okLabel: "Eliminar bloqueo",
+      okLabel: link ? "Liberar fechas" : "Eliminar bloqueo",
       danger: true,
-      done: "Bloqueo eliminado",
+      done: link ? "Fechas liberadas" : "Bloqueo eliminado",
       run: async () => {
         const r = await api.admin.deleteBlock(b.id);
         if (r.status < 400) onDone();
         return r;
       },
     });
+  };
 }
 
 export function BlockEditor({ initial, onClose }: { initial: BlockDraft; onClose: () => void }) {

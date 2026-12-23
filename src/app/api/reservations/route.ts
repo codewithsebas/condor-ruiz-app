@@ -6,7 +6,7 @@ import { loadDecorations, loadGroupRows, loadPricing, runDeadlines, toPublic, to
 import { env } from "@/lib/server/env";
 import { fail, json, readJson, route } from "@/lib/server/http";
 import { processOutbox } from "@/lib/server/mailer";
-import { holdGroup, holdReservation } from "@/lib/server/reservations";
+import { dropLinkHold, holdGroup, holdReservation } from "@/lib/server/reservations";
 import { originOf, siteUrl } from "@/lib/server/site";
 import { verifyCaptcha } from "@/lib/server/captcha";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -109,8 +109,9 @@ export const POST = route(async (req: NextRequest) => {
     return fail(409, "DATES_UNAVAILABLE");
   }
 
-  const held = await holdReservation(sb, row, { units: units[type.id] ?? 0, unit: invited, closed });
+  const held = await holdReservation(sb, row, { units: units[type.id] ?? 0, unit: invited, closed, own: invited ? link : null });
   if ("row" in held) {
+    if (invited) await dropLinkHold(sb, link);
     // La base de datos encoló la «Reserva recibida» para el huésped y el aviso al negocio: salen después de responder.
     after(() => processOutbox(siteUrl(originOf(req))));
     return json(toPublic(held.row), 201);

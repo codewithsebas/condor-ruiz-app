@@ -3,40 +3,14 @@
 // Estado de pago de una reserva para el huésped («Mi reserva» y la confirmación): qué falta, cuánto y hasta cuándo.
 // Los pagos se hacen por transferencia y el equipo los registra. El plazo del abono viene del servidor (depositDueAt) y la
 // cuenta regresiva usa su hora (serverNow); cuando llega a cero se vuelve a consultar la API, que es la que decide.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useServerNow } from "@/lib/client/server-now";
 import { cop, fmtDateTime, period, wa } from "@/lib/format";
 import { PAYMENT_STATUS, kindLabel, moneyOf, stageOf, type Stage } from "@/lib/payments";
 import type { GuestAccess, PublicPayment, PublicReservation } from "@/lib/types";
 import { CheckIcon, WhatsAppIcon } from "@/components/ui/icons";
 import { useSite } from "@/components/site/site-provider";
 import { PayFlow } from "@/components/booking/pay-flow";
-
-/* ───────────── Hora del servidor ───────────── */
-
-// Hora del servidor: el reloj del dispositivo corregido con la diferencia que trajo la última respuesta (serverNow).
-// Avanza cada segundo mientras `ticking`; si no, conserva la última lectura (quien la usa no depende de ella).
-export function useServerNow(serverNow: string | undefined, ticking: boolean) {
-  const offset = useRef(0);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (serverNow) offset.current = Date.parse(serverNow) - Date.now();
-  }, [serverNow]);
-  useEffect(() => {
-    if (!ticking) return;
-    const t = setInterval(() => setNow(Date.now() + offset.current), 1000);
-    return () => clearInterval(t);
-  }, [ticking]);
-  return now;
-}
-
-// "29:41" o "1 h 05 min".
-export function fmtLeft(ms: number) {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (h) return `${h} h ${String(m).padStart(2, "0")} min`;
-  return `${m}:${String(s % 60).padStart(2, "0")}`;
-}
 
 /* ───────────── Piezas ───────────── */
 

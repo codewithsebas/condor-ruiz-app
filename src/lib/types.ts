@@ -90,7 +90,8 @@ export type AvailabilityOption = {
   quoteBy?: Record<string, Quote>; // tarifa por cantidad de personas en una cabaña ("1" … maxPersonas)
 };
 
-export type Availability = { nights: number; options: AvailabilityOption[] };
+// `heldUntil`: con un enlace del equipo, hasta cuándo tiene apartadas las fechas; `serverNow`, para su cuenta regresiva.
+export type Availability = { nights: number; options: AvailabilityOption[]; heldUntil?: string; serverNow?: string };
 
 export type Guest = {
   fullName: string;
@@ -289,10 +290,11 @@ export type Block = {
   to: string;
   reason: string;
   notes: string;
+  createdAt?: string;
 };
 
 // `ids`: identificadores generados en el navegador, uno por unidad afectada (operaciones sin conexión).
-export type BlockInput = Omit<Block, "id" | "unit" | "version"> & { unit: number | "all"; ids?: string[] };
+export type BlockInput = Omit<Block, "id" | "unit" | "version" | "createdAt"> & { unit: number | "all"; ids?: string[] };
 
 export type Rates = Partial<
   Record<CabinTypeId, { precioPareja: number; personaAdicional: number; maxPersonas: number; preciosPersonas?: PersonRates; dayRates?: SeasonDayRate[] }>

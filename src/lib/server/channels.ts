@@ -7,7 +7,7 @@ import { buildIcs, parseIcs, type IcsEvent } from "@/lib/server/ical";
 import type { Tables } from "@/lib/supabase/database.types";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { ChannelCalendar, ChannelSyncResult, NotificationKind } from "@/lib/types";
-import { type Db, isMissingTable } from "@/lib/server/db";
+import { type Db, isMissingTable, releaseLinkHolds } from "@/lib/server/db";
 import { env } from "@/lib/server/env";
 
 // Booking.com por calendarios iCal (extranet → Tarifas y disponibilidad → Sincronizar calendarios), en ambos sentidos.
@@ -320,6 +320,7 @@ export async function exportCalendar(token: string, base: string): Promise<strin
     throw error;
   }
   if (!cal) return null;
+  await releaseLinkHolds();
   const since = addDays(todayISO(), -1);
   // La hora se toma antes de leer: todo lo ocupado hasta ese momento va en este calendario (así se reconocen los ecos).
   const fetchedAt = new Date().toISOString();

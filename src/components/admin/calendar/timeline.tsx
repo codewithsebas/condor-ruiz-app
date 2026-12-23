@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { BanIcon, BathIcon, BookingIcon, LinkIcon, PlusIcon } from "@/components/ui/icons";
 import { channelStayIdOf, computeQuote, isChannelBlock, isClosureBlock, isFromBooking, nightlyRate } from "@/lib/booking";
+import { isLinkHold } from "@/lib/booking-link";
 import { addDays, cop, fmtDate, fmtFullDate, nightsBetween, parseISO, plural, statusOf } from "@/lib/format";
 import type { Block, CabinType } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
@@ -160,7 +161,8 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
   const rowHeight = compact ? 48 : 56;
   // El mismo día puede salir alguien y empezar otra estadía o un bloqueo en esa unidad: comparten el cuadro, la mañana de
   // quien sale y la tarde de lo que empieza.
-  const isStay = (b: Block) => isChannelBlock(b) && !isClosureBlock(b);
+  // Con día de salida: las noches de Booking y lo que apartó un enlace de reserva.
+  const isStay = (b: Block) => isLinkHold(b) || (isChannelBlock(b) && !isClosureBlock(b));
   const leaves = (u: Unit, d: string) =>
     data.reservations.some((r) => occupies(r, u) && r.checkOut === d) || calBlocks.some((b) => blocks(b, u) && isStay(b) && addDays(b.to, 1) === d);
   const starts = (u: Unit, d: string) =>
@@ -378,13 +380,19 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                               }
                             : openInModal(onBlock, editBlockDraft(b))
                         }
-                        aria-label={`${fromBooking ? b.reason : `Bloqueo ${b.reason}`}, ${fmtDate(b.from)} a ${fmtDate(last)}`}
+                        aria-label={`${fromBooking ? b.reason : isLinkHold(b) ? "Apartada con un enlace de reserva" : `Bloqueo ${b.reason}`}, ${fmtDate(b.from)} a ${fmtDate(last)}`}
                         {...tip(() => <BlockTip b={b} cabin={cabinLabel(b.cabinTypeId, b.unit)} />)}
                         className={`z-1 ${boxClass(cut)}`}
                         style={{ gridRow, gridColumn, ...blockStyle(b) }}
                       >
-                        {/* Solo el logo de Booking o el icono de bloqueado; el motivo y las fechas, en el tooltip. */}
-                        {stay ? <BookingIcon size={18} className="flex-none" /> : <BanIcon size={18} className="flex-none" />}
+                        {/* Solo el logo de Booking, el de enlace o el de bloqueado; el motivo y las fechas, en el tooltip. */}
+                        {isLinkHold(b) ? (
+                          <LinkIcon size={18} className="flex-none" />
+                        ) : stay ? (
+                          <BookingIcon size={18} className="flex-none" />
+                        ) : (
+                          <BanIcon size={18} className="flex-none" />
+                        )}
                       </Link>
                     );
                   })}

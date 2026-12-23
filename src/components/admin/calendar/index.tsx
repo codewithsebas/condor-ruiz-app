@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, HomeIcon, PlusIcon } from "@/components/ui/icons";
 import { BLOCKING_STATUSES, channelStayIdOf, isBookingStay, isChannelBlock } from "@/lib/booking";
+import { isLinkHold } from "@/lib/booking-link";
 import { MONTHS, MS, addDays, fmtDate, fmtFullDate, isISO, monthStart, parseISO, plural } from "@/lib/format";
 import { Combobox } from "@/components/ui/combobox";
 import { useAdmin, useParam } from "@/components/admin/context";
 import { type BlockDraft, BlockEditor } from "@/components/admin/block-editor";
-import { BookingLinkDialog, type LinkDraft } from "@/components/admin/booking-link";
+import { BookingLinkDialog, type LinkDraft, holdDraft } from "@/components/admin/booking-link";
 import { BookingStayDialog } from "@/components/admin/booking-stay";
 import { NewReservationDialog, type NewReservationDraft } from "@/components/admin/new-reservation";
 import { ReservationModal } from "@/components/admin/reservation-detail";
@@ -51,6 +52,12 @@ export function CalendarView() {
   // Bloqueo que se crea o se edita sin salir del calendario; si otra persona lo elimina entretanto, el modal se cierra.
   const [blockDraft, setBlockDraft] = useState<BlockDraft | null>(null);
   const blockOpen = blockDraft && (!blockDraft.id || data.blocks.some((b) => b.id === blockDraft.id)) ? blockDraft : null;
+  // Lo que apartó un enlace de reserva se abre con su enlace, no como un bloqueo.
+  const openBlock = (d: BlockDraft) => {
+    const b = d.id ? data.blocks.find((x) => x.id === d.id) : undefined;
+    if (b && isLinkHold(b)) setLinkDraft(holdDraft(b));
+    else setBlockDraft(d);
+  };
   const [stayId, setStayId] = useState<string | null>(null);
   const stay = (data.channelStays ?? []).find((s) => s.id === stayId);
   const rows = useMemo(() => units(data.cabinTypes, filter), [data.cabinTypes, filter]);
@@ -253,7 +260,7 @@ export function CalendarView() {
             {!width ? (
               <CalendarGridSkeleton />
             ) : view === "dia" ? (
-              <DayAgenda day={anchor} rows={rows} onNew={setDraft} onLink={setLinkDraft} onBlock={setBlockDraft} onStay={setStayId} onOpen={setOpenCode} />
+              <DayAgenda day={anchor} rows={rows} onNew={setDraft} onLink={setLinkDraft} onBlock={openBlock} onStay={setStayId} onOpen={setOpenCode} />
             ) : monthGrid ? (
               <div
                 className="touch-pan-y"
@@ -282,7 +289,7 @@ export function CalendarView() {
                     onDay={showDay}
                     onNew={setDraft}
                     onLink={setLinkDraft}
-                    onBlock={setBlockDraft}
+                    onBlock={openBlock}
                     onStay={setStayId}
                     onOpen={setOpenCode}
                   />
@@ -297,7 +304,7 @@ export function CalendarView() {
                 onDay={showDay}
                 onNew={setDraft}
                 onLink={setLinkDraft}
-                onBlock={setBlockDraft}
+                onBlock={openBlock}
                 onStay={setStayId}
                 onOpen={setOpenCode}
               />

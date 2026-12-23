@@ -3,8 +3,9 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MONTHS, WD, WD_FULL, WD_MIN, addDays, cop, fmtDate, nightsBetween, parseISO, plural, statusOf } from "@/lib/format";
 import { CHANNEL_NAME, cabinName, channelBlocks, isChannelBlock, isClosureBlock, isFromBooking } from "@/lib/booking";
+import { isLinkHold, linkHeldUntil } from "@/lib/booking-link";
 import { mealSummary } from "@/lib/meals";
-import { BookingIcon } from "@/components/ui/icons";
+import { BookingIcon, LinkIcon } from "@/components/ui/icons";
 import { pendingOf } from "@/lib/admin-metrics";
 import type { Block, CabinType, Reservation } from "@/lib/types";
 import { useAdmin } from "@/components/admin/context";
@@ -248,6 +249,19 @@ export function BlockTip({ b, cabin }: { b: Block; cabin: string }) {
           <span className="text-paper/85">{cabin}</span>
           <span>{`${fmtDate(b.from)} → ${fmtDate(addDays(b.to, 1))} · ${plural(nightsBetween(b.from, b.to) + 1, "noche", "noches")}`}</span>
           <span className="mt-0.5 border-t border-paper/15 pt-1.5 text-paper/60">Clic para completar los datos del huésped</span>
+        </>
+      ) : isLinkHold(b) ? (
+        <>
+          <strong className="flex items-center gap-1.5 text-[13px]">
+            <LinkIcon size={14} className="flex-none" />
+            Apartada con un enlace
+          </strong>
+          <span className="text-paper/85">{cabin}</span>
+          <span>{`${fmtDate(b.from)} → ${fmtDate(addDays(b.to, 1))} · ${plural(nightsBetween(b.from, b.to) + 1, "noche", "noches")}`}</span>
+          <span className="text-paper/85">
+            {b.createdAt ? `El huésped tiene hasta el ${fmtHold(linkHeldUntil(b)!)}` : "Falta que el huésped complete sus datos"}
+          </span>
+          <span className="mt-0.5 border-t border-paper/15 pt-1.5 text-paper/60">Clic para ver el enlace</span>
         </>
       ) : (
         <>

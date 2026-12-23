@@ -2,6 +2,7 @@
 
 import { LoginIcon } from "@/components/ui/icons";
 import { addDays, fmtDate, parseISO, plural, statusOf } from "@/lib/format";
+import { isLinkHold } from "@/lib/booking-link";
 import { isChannelBlock, isClosureBlock } from "@/lib/booking";
 import { useAdmin } from "@/components/admin/context";
 import { useTip } from "@/components/ui/floating";
@@ -70,7 +71,9 @@ export function MonthGrid({ month, rows, today, onPick }: { month: string; rows:
                         : s.kind === "block"
                           ? isChannelBlock(s.b)
                             ? s.b.reason
-                            : `Bloqueada · ${s.b.reason}`
+                            : isLinkHold(s.b)
+                              ? "Apartada con enlace"
+                              : `Bloqueada · ${s.b.reason}`
                           : "Libre"}
                     </span>
                   ))}

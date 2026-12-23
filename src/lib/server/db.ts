@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BLOCKING_STATUSES, channelBlocks, type Occupancy, type Units } from "@/lib/booking";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { type BookingLink, LINK_HOLD_HOURS, LINK_REASON, isHoldOf, linkHeldUntil } from "@/lib/booking-link";
 import { config } from "@/lib/config";
 import { addDays, todayISO } from "@/lib/format";
 import type {
@@ -147,14 +148,21 @@ export async function loadPricing(sb: Db) {
 
 // Reservas activas, bloqueos y noches ocupadas en Booking que tocan alguna noche entre firstNight y lastNight (inclusive).
 // Las de Booking entran como bloqueos (channelBlocks): cuentan igual en toda la lógica de disponibilidad.
-export async function loadOccupancy(sb: Db, firstNight: string, lastNight: string, cabinTypeId?: string): Promise<Occupancy> {
+// `own`: enlace de reserva cuyo apartado no cuenta (es el del propio huésped). `heldUntil`: hasta cuándo vale ese apartado.
+export async function loadOccupancy(
+  sb: Db,
+  firstNight: string,
+  lastNight: string,
+  cabinTypeId?: string,
+  own?: BookingLink | null,
+): Promise<Occupancy & { heldUntil?: string }> {
   let rq = sb
     .from("reservations")
     .select("code, cabin_type_id, unit, check_in, check_out, status")
     .in("status", BLOCKING_STATUSES)
     .lte("check_in", lastNight)
     .gt("check_out", firstNight);
-  let bq = sb.from("blocks").select("cabin_type_id, unit, from_date, to_date").lte("from_date", lastNight).gte("to_date", firstNight);
+  let bq = sb.from("blocks").select("*").lte("from_date", lastNight).gte("to_date", firstNight);
   if (cabinTypeId) {
     rq = rq.eq("cabin_type_id", cabinTypeId);
     bq = bq.eq("cabin_type_id", cabinTypeId);
@@ -164,10 +172,13 @@ export async function loadOccupancy(sb: Db, firstNight: string, lastNight: strin
     bq.throwOnError(),
     loadChannelStays(sb, firstNight, lastNight, cabinTypeId),
   ]);
+  const all = bs.map(toBlock);
+  const hold = own && all.find((b) => isHoldOf(b, own));
   return {
+    ...(hold && { heldUntil: linkHeldUntil(hold) ?? undefined }),
     reservations: rs.map((r) => ({ code: r.code, cabinTypeId: r.cabin_type_id, unit: r.unit, checkIn: r.check_in, checkOut: r.check_out, status: r.status })),
     blocks: [
-      ...bs.map((b) => ({ cabinTypeId: b.cabin_type_id, unit: b.unit, from: b.from_date, to: b.to_date })),
+      ...all.filter((b) => b !== hold).map((b) => ({ cabinTypeId: b.cabinTypeId, unit: b.unit, from: b.from, to: b.to })),
       ...channelBlocks(stays).map((b) => ({ cabinTypeId: b.cabinTypeId, unit: b.unit, from: b.from, to: b.to })),
     ],
   };
@@ -228,7 +239,13 @@ export async function loadPanelChannelStays(sb: Db): Promise<ChannelStay[]> {
 // Plazo del abono: libera las retenciones que vencieron sin abono.
 // pg_cron lo aplica cada minuto; la API también antes de leer para no mostrar un estado de hace un minuto.
 export async function runDeadlines() {
-  await createServiceClient().rpc("run_payment_deadlines").throwOnError();
+  await Promise.all([createServiceClient().rpc("run_payment_deadlines").throwOnError(), releaseLinkHolds()]);
+}
+
+// Lo mismo para lo que apartó un enlace de reserva que nadie completó (linkHeldUntil): libera las fechas.
+export async function releaseLinkHolds() {
+  const since = new Date(Date.now() - LINK_HOLD_HOURS * 36e5).toISOString();
+  await createServiceClient().from("blocks").delete().eq("reason", LINK_REASON).or(`created_at.lte."${since}",from_date.lt.${todayISO()}`).throwOnError();
 }
 
 type PaymentRow = Tables<"payments">;
@@ -425,7 +442,17 @@ export async function loadBathrooms(sb: Db): Promise<{ bathrooms: Bathroom[]; bl
 }
 
 export function toBlock(b: Tables<"blocks">): Block {
-  return { version: b.version, id: b.id, cabinTypeId: b.cabin_type_id, unit: b.unit, from: b.from_date, to: b.to_date, reason: b.reason, notes: b.notes };
+  return {
+    version: b.version,
+    id: b.id,
+    cabinTypeId: b.cabin_type_id,
+    unit: b.unit,
+    from: b.from_date,
+    to: b.to_date,
+    reason: b.reason,
+    notes: b.notes,
+    createdAt: b.created_at,
+  };
 }
 
 export const toProof = (p: Tables<"payment_proofs">): PaymentProof => ({

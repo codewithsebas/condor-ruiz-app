@@ -77,7 +77,7 @@ import { MoveCabinDialog } from "@/components/admin/move-cabin";
 import { AddonsCard } from "@/components/admin/addons";
 import { AdjustReservationDialog } from "@/components/admin/adjust-reservation";
 import { AddGuestsDialog } from "@/components/admin/add-guests";
-import { MealDialog, MealFact } from "@/components/admin/meal-dialog";
+import { BreakfastCard, MealDialog } from "@/components/admin/meal-dialog";
 import { mealText } from "@/lib/meals";
 import { ACTION_ICON, ActionMenu, inMenu, type Action, type ActionKind } from "@/components/admin/action-menu";
 import { MoreLink, Panel, SummaryStrip, type SummaryCell } from "@/components/admin/board";
@@ -400,6 +400,7 @@ function ReservationView({ r, modal = false }: { r: Reservation; modal?: boolean
         <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
             {inGroup && <GroupCard r={r} group={group} />}
+            <BreakfastCard r={r} onEdit={actions.find((x) => x.id === "breakfast")?.run} />
             <StayCard r={r} cabin={cabin} />
             <PaymentSummary r={m} payments={payments} />
             <AddonsCard r={r} />
@@ -524,7 +525,6 @@ function StayCard({ r, cabin }: { r: Reservation; cabin: string }) {
         className="-my-1"
         rows={[
           { k: "Huéspedes", v: `${plural(r.adults, "adulto", "adultos")}${r.children ? ` · ${plural(r.children, "niño", "niños")}` : ""}` },
-          { k: "Desayuno", v: <MealFact meal={r.breakfast} nights={nightsBetween(r.checkIn, r.checkOut)} /> },
           { k: "Mascota", v: r.pet?.hasPet ? `Sí${r.pet.smallBreedConfirmed ? " · raza pequeña" : ""}` : "No" },
           {
             k: "Decoración",

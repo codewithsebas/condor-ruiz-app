@@ -2,13 +2,15 @@
 
 import { useSearchParams } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
-import { BanIcon, BathIcon, CalendarIcon, ClockIcon, HomeIcon, MoonIcon, PencilIcon, PlusIcon, TrashIcon, WrenchIcon } from "@/components/ui/icons";
+import { BanIcon, BathIcon, CalendarIcon, ClockIcon, HomeIcon, LinkIcon, MoonIcon, PencilIcon, PlusIcon, TrashIcon, WrenchIcon } from "@/components/ui/icons";
+import { isLinkHold } from "@/lib/booking-link";
 import { addDays, fmtDate, isISO, nightsBetween, parseISO, plural } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import type { Block } from "@/lib/types";
 import { Combobox } from "@/components/ui/combobox";
 import { useAdmin, useParam, useSetParams } from "@/components/admin/context";
 import { MODULES } from "@/components/admin/routes";
+import { BookingLinkDialog, holdDraft } from "@/components/admin/booking-link";
 import { BLOCK_STRIPES, BlockEditor, type BlockDraft, editBlockDraft, newBlockDraft, useRemoveBlock } from "@/components/admin/block-editor";
 import { BathroomsPanel } from "@/components/admin/bathrooms";
 import { Paginator, usePaged } from "@/components/admin/paginator";
@@ -57,6 +59,8 @@ export function BlocksView() {
     return b ? editBlockDraft(b) : null;
   };
   const editing = draftFromUrl();
+  // Lo que apartó un enlace de reserva se abre con su enlace, no como un bloqueo.
+  const held = data.blocks.find((b) => b.id === editing?.id && isLinkHold(b));
   const openNew = () => setParams({ nuevo: "1", editar: null });
   const close = () => setParams({ nuevo: null, editar: null, cabana: null, unidad: null, fecha: null });
 
@@ -270,8 +274,14 @@ export function BlocksView() {
                         {b.notes && <span className="line-clamp-2 text-[12.5px] text-ink-muted">{b.notes}</span>}
                       </button>
                       <div className="mt-auto flex items-center justify-end gap-1 border-t border-line px-3 py-2">
-                        <Button size="sm" variant="ghost" icon={<PencilIcon size={13} />} onClick={() => edit(b)} className="mr-auto">
-                          Editar
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={isLinkHold(b) ? <LinkIcon size={13} /> : <PencilIcon size={13} />}
+                          onClick={() => edit(b)}
+                          className="mr-auto"
+                        >
+                          {isLinkHold(b) ? "Ver enlace" : "Editar"}
                         </Button>
                         {canDelete && (
                           <IconButton
@@ -316,7 +326,8 @@ export function BlocksView() {
         </>
       )}
 
-      <ModalPresence>{editing && <BlockEditor key={editing.id ?? `nuevo-${params.toString()}`} initial={editing} onClose={close} />}</ModalPresence>
+      <ModalPresence>{held && <BookingLinkDialog key={held.id} initial={holdDraft(held)} onClose={close} />}</ModalPresence>
+      <ModalPresence>{editing && !held && <BlockEditor key={editing.id ?? `nuevo-${params.toString()}`} initial={editing} onClose={close} />}</ModalPresence>
     </>
   );
 }

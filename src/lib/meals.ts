@@ -1,6 +1,6 @@
 // Desayunos: el menú que crea el equipo (panel → Desayunos) y lo que pide cada reserva (cuántas personas, a
 // qué hora y lo que quiere cada una, con su precio). Lo comparten el servidor, el modo simulado y el panel.
-import { cop, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { fmtTime } from "@/lib/site";
 import type { Companion, FieldErrors, Meal, MealItem, MealPick } from "@/lib/types";
 
@@ -77,14 +77,7 @@ export function mealDishes(m: Meal): string {
 
 // Cuánto cobrar: lo de una persona, y lo de todas en un día y en la estadía (el pedido vale para cada noche).
 export const pickTotal = (p: { items: MealItem[] }) => p.items.reduce((sum, x) => sum + x.price * x.qty, 0);
-// "3 Pan, Café": la cantidad, solo si es más de una.
-export const pickText = (p: { items: MealItem[] }) => p.items.map((x) => (x.qty > 1 ? `${x.qty} ${x.name}` : x.name)).join(", ");
 export const mealDay = (m: Meal) => mealPicks(m).reduce((sum, p) => sum + pickTotal(p), 0);
-// "$45.000 por día · 2 noches: $90.000"; con una noche, solo el valor. Vacío si no cuesta nada.
-export function chargeText(day: number, nights: number): string {
-  if (!day) return "";
-  return nights > 1 ? `${cop(day)} por día · ${plural(nights, "noche", "noches")}: ${cop(day * nights)}` : cop(day);
-}
 export const mealSummary = (m: Meal) => [mealText(m), mealDishes(m)].filter(Boolean).join(" · ");
 
 // Quién es la persona `i` (desde 0): el titular y sus acompañantes. En una reserva con varias cabañas los acompañantes son

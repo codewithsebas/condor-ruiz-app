@@ -38,8 +38,8 @@ export function AddonPicker({
       {custom.length > 0 && (
         <ul aria-label="Decoraciones escritas por el equipo" className="flex flex-col gap-1.5">
           {custom.map((a, i) => (
-            <li key={i} className="flex items-center gap-3 rounded-[14px] border border-ink bg-ink/5 px-3 py-2">
-              <span aria-hidden="true" className="grid size-5 flex-none place-items-center rounded-md border border-ink bg-ink text-panel">
+            <li key={i} className="flex items-center gap-3 rounded-[14px] border border-brand bg-ink/5 px-3 py-2">
+              <span aria-hidden="true" className="grid size-5 flex-none place-items-center rounded-md border border-brand bg-brand text-on-brand">
                 <CheckIcon size={13} />
               </span>
               <span className="min-w-0 flex-1">
@@ -149,12 +149,12 @@ function CatalogPicker({
               disabled={disabled}
               onClick={() => onChange(on ? value.filter((x) => x !== d.id) : [...value, d.id])}
               className={`flex w-full items-center gap-3 rounded-[14px] border px-3 py-2 text-left transition-[background-color,border-color] duration-150 disabled:opacity-60 ${
-                on ? "border-ink bg-ink/5" : "border-line bg-panel hover:border-line-strong hover:bg-canvas"
+                on ? "border-brand bg-ink/5" : "border-line bg-panel hover:border-line-strong hover:bg-canvas"
               }`}
             >
               <span
                 aria-hidden="true"
-                className={`grid size-5 flex-none place-items-center rounded-md border ${on ? "border-ink bg-ink text-panel" : "border-line-strong bg-panel"}`}
+                className={`grid size-5 flex-none place-items-center rounded-md border ${on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-panel"}`}
               >
                 {on && <CheckIcon size={13} />}
               </span>

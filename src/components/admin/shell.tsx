@@ -283,7 +283,7 @@ function ConfirmDialog({
               type="checkbox"
               checked={!!cf.option}
               onChange={(e) => onChange({ option: e.target.checked })}
-              className="mt-0.5 size-4 flex-none accent-[var(--color-ink)]"
+              className="mt-0.5 size-4 flex-none accent-[var(--color-brand)]"
             />
             {cf.optionLabel}
           </label>
@@ -348,7 +348,7 @@ const navIcon = "text-ink transition-colors";
 const bookingIcon = "text-info transition-colors";
 const bookingHover = "text-ink hover:bg-blue-soft";
 // Módulo actual: píldora blanca con una sombra muy suave (en oscuro, el gris de las tarjetas).
-const navActive = "bg-paper text-ink shadow-[0_1px_2px_rgb(20_20_22/0.06),0_2px_8px_-2px_rgb(20_20_22/0.08)] [[data-admin-theme=dark]_&]:bg-panel";
+const navActive = "bg-paper text-brand-text shadow-[0_1px_2px_rgb(20_20_22/0.06),0_2px_8px_-2px_rgb(20_20_22/0.08)] [[data-admin-theme=dark]_&]:bg-panel";
 const navIdle = "text-ink hover:bg-paper/60 [[data-admin-theme=dark]_&]:hover:bg-panel/60";
 // Menú de módulos por grupos: el mismo en la barra lateral (escritorio) y en el cajón (móvil y tableta).
 function NavList({

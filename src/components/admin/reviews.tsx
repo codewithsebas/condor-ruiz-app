@@ -241,7 +241,7 @@ export function ReviewsView() {
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-muted">Las reseñas llegan pendientes; solo las que publiques se ven en el sitio</p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.resenas.label}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.resenas.label}</h1>
         </div>
         <Segmented
           label="Vista"

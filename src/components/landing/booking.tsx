@@ -7,6 +7,7 @@ import { touches, useAvailabilitySync } from "@/lib/client/availability-sync";
 import { personRatesText } from "@/lib/booking";
 import { type Cabin, type CabinTypeId } from "@/lib/config";
 import { addDays, cop, fmtDate, monthStart, nightsBetween, plural, todayISO } from "@/lib/format";
+import { WEB_HOLD_HOURS } from "@/lib/payments";
 import type { Availability } from "@/lib/types";
 import { RangeCalendar } from "@/components/booking/range-calendar";
 import { SwitchTrack } from "@/components/ui/choice";
@@ -265,7 +266,7 @@ export function BookingWidget() {
   const guestsTxt = `${s.guests} huésped${s.guests > 1 ? "es" : ""}`;
 
   const summary = !nights
-    ? `Apartamos tu cabaña 24 horas; la confirmas con un abono del ${c.depositPct} % (no reembolsable).`
+    ? `Apartamos tu cabaña ${WEB_HOLD_HOURS} horas; la confirmas con un abono del ${c.depositPct} % (no reembolsable).`
     : !live
       ? "Consultando disponibilidad…"
       : qq

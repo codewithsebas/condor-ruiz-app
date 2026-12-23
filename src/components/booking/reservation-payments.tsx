@@ -4,12 +4,13 @@
 // Los pagos se hacen por transferencia y el equipo los registra. El plazo del abono viene del servidor (depositDueAt) y la
 // cuenta regresiva usa su hora (serverNow); cuando llega a cero se vuelve a consultar la API, que es la que decide.
 import { useEffect, useRef } from "react";
-import { useServerNow } from "@/lib/client/server-now";
-import { cop, fmtDateTime, period, wa } from "@/lib/format";
-import { PAYMENT_STATUS, kindLabel, moneyOf, stageOf, type Stage } from "@/lib/payments";
+import { fmtLeft, useServerNow } from "@/lib/client/server-now";
+import { cop, fmtDateTime, wa } from "@/lib/format";
+import { PAYMENT_STATUS, WEB_HOLD_HOURS, kindLabel, moneyOf, stageOf, type Stage } from "@/lib/payments";
 import type { GuestAccess, PublicPayment, PublicReservation } from "@/lib/types";
 import { CheckIcon, WhatsAppIcon } from "@/components/ui/icons";
 import { useSite } from "@/components/site/site-provider";
+import { DeadlineBox } from "@/components/booking/deadline-box";
 import { PayFlow } from "@/components/booking/pay-flow";
 
 /* ───────────── Piezas ───────────── */
@@ -49,6 +50,23 @@ function Panel({ t = "plain", eyebrow, title, children }: { t?: keyof typeof ton
       </h2>
       {children}
     </section>
+  );
+}
+
+// Cuánto queda para pagar el abono. Las reservas por la web tienen 2 horas; si el equipo dio más tiempo, solo la cuenta.
+function PayDeadline({ due, now }: { due: string; now: number }) {
+  const left = Date.parse(due) - now;
+  const time = <span className="whitespace-nowrap tabular-nums">{fmtLeft(left)}</span>;
+  const short = left <= WEB_HOLD_HOURS * 36e5;
+  return (
+    <DeadlineBox title={short ? `Tienes máximo ${WEB_HOLD_HOURS} horas para pagar` : <>El tiempo para pagar expira en {time}</>}>
+      {short && (
+        <p>
+          El tiempo expira en <strong className="font-extrabold">{time}</strong>.
+        </p>
+      )}
+      <p>{`Paga el abono antes del ${fmtDateTime(due)} para confirmar tu reserva; si no, la cabaña queda libre para otros huéspedes.`}</p>
+    </DeadlineBox>
   );
 }
 
@@ -101,11 +119,11 @@ export function PaymentStage({ r, onRefresh, access }: { r: PublicReservation; o
     case "awaiting_deposit":
       return (
         <Panel t="wait" eyebrow="Pago pendiente · reserva sin confirmar" title="Paga para confirmar tu reserva">
-          <p className="font-semibold">
-            {reviewing
-              ? "Recibimos tu comprobante y lo estamos revisando. Tu cabaña sigue apartada mientras tanto."
-              : `Tu cabaña está apartada hasta el ${period(fmtDateTime(r.depositDueAt))} Paga el abono antes de esa hora para confirmar tu reserva; si no, la cabaña queda libre para otros huéspedes.`}
-          </p>
+          {reviewing ? (
+            <p className="font-semibold">Recibimos tu comprobante y lo estamos revisando. Tu cabaña sigue apartada mientras tanto.</p>
+          ) : (
+            <PayDeadline due={r.depositDueAt} now={now} />
+          )}
           <Amounts rows={[{ k: "Valor total de tu reserva", v: m.total }]} />
           {payFlow}
           <p className="text-[.9rem] font-semibold">{canTransfer ? "¿Tienes dudas para pagar?" : "Escríbenos y te enviamos los datos para pagar."}</p>

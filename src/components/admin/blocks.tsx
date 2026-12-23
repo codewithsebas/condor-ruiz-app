@@ -108,7 +108,7 @@ export function BlocksView() {
               ? "Estado de cada baño y fechas en que no se puede usar; la cabaña se sigue pudiendo reservar"
               : "Fechas cerradas por mantenimiento, uso propio u otros motivos; no se pueden reservar en el sitio"}
           </p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.bloqueos.label}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.bloqueos.label}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented
@@ -381,7 +381,6 @@ function Tile({ order, icon, label, value, hint, meter }: { order: number; icon:
 /* ───────────── Línea de tiempo ───────────── */
 
 const SPAN = 30;
-const HALF_DAY = 50 / SPAN; // media jornada, en % del ancho
 
 // Los próximos 30 días por cabaña: cada bloqueo es una barra rayada; un clic la abre para editarla.
 function Timeline({ onEdit }: { onEdit: (b: Block) => void }) {
@@ -425,9 +424,9 @@ function Timeline({ onEdit }: { onEdit: (b: Block) => void }) {
                         <span className="truncate text-[12.5px] font-medium text-ink">{r.label}</span>
                         <div className="relative h-8 rounded-full bg-panel ring-1 ring-line ring-inset">
                           {own.map((b) => {
-                            // De la tarde del primer día a la mañana siguiente al último, como en el calendario.
-                            const left = b.from < today ? 0 : pos(b.from) + HALF_DAY;
-                            const right = Math.min(100, pos(addDays(b.to, 1)) + HALF_DAY);
+                            // Los días bloqueados completos, sin pasar al siguiente, como en el calendario.
+                            const left = pos(b.from);
+                            const right = pos(addDays(b.to, 1));
                             return (
                               <button
                                 key={b.id}

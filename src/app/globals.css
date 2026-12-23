@@ -56,6 +56,10 @@
   --color-ink-subtle: #857f75;
   --color-sidebar: #171614;
   --color-focus: #171614;
+  /* Acciones del panel (botones, pestañas e interruptores activos); los valores de cada modo, en panel-theme.ts. */
+  --color-brand: #0a6be0;
+  --color-brand-text: #0a5fcb;
+  --color-on-brand: #ffffff;
   --color-chart: #171614;
   /* Dos series (abonos y saldos): negro y rosa oscuro, ≥ 3:1 sobre las tarjetas y distintas también con daltonismo. */
   --color-series-1: #171614;
@@ -772,7 +776,7 @@
     -moz-osx-font-smoothing: grayscale;
     --color-status-pending: var(--color-yellow);
     --color-status-confirmed: var(--color-green);
-    --color-status-rescheduled: var(--color-blue);
+    --color-status-rescheduled: #dcdcfc;
     --color-status-checked-in: var(--color-pink);
     --color-status-completed: #e7e8ec;
     --color-status-cancelled: #f6c1b5;
@@ -836,6 +840,7 @@
     --shadow-overlay: 0 28px 60px -20px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.07);
   }
   :root[data-admin-theme="dark"] .admin-theme {
+    --color-status-rescheduled: #33356b;
     --color-status-completed: #2c2d31;
     --color-status-cancelled: #5c2e27;
     --color-status-expired: #26272b;
@@ -1198,7 +1203,7 @@
   select.field-input.field-compact {
     appearance: none;
     padding-right: 36px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236c6d75' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234f6b7e' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 14px center;
   }
@@ -1326,14 +1331,14 @@
   border-color: color-mix(in srgb, var(--color-on-light) 12%, transparent);
 }
 
-/* Fondo del panel: un brillo frío muy difuminado arriba a la izquierda, detrás de la barra lateral (verde agua en
-   claro, blanco tenue en oscuro), fijo al hacer scroll. Es un degradado y no filter: blur(), así no le cuesta nada al navegador. */
+/* Fondo del panel: un brillo muy difuminado arriba a la izquierda, detrás de la barra lateral (el celeste de la
+   landing en claro, su azul en oscuro), fijo al hacer scroll. Es un degradado y no filter: blur(), así no le cuesta nada al navegador. */
 .admin-root {
-  --glow: color-mix(in srgb, #cfe4e6 85%, transparent);
+  --glow: color-mix(in srgb, #8ac2ff 48%, transparent);
   isolation: isolate;
 }
 :root[data-admin-theme="dark"] .admin-root {
-  --glow: color-mix(in srgb, #ffffff 12%, transparent);
+  --glow: color-mix(in srgb, #1c72e0 30%, transparent);
 }
 .admin-root::before {
   content: "";
@@ -1536,28 +1541,28 @@
   }
 }
 
-/* Tarjeta de la guía: invertida respecto al panel para que resalte. En claro va negra (con los colores del tema oscuro
+/* Tarjeta de la guía: invertida respecto al panel para que resalte. En claro va azul noche (con los colores del tema oscuro
    adentro: texto claro y botón principal blanco); en oscuro, blanca (con los del tema claro). */
 .tour-card {
-  --color-paper: #171614;
-  --color-panel: #272623;
-  --color-line: #302e2a;
-  --color-line-strong: #5a564f;
-  --color-ink: #f3efe6;
-  --color-ink-muted: #aba59a;
-  --color-ink-subtle: #847e74;
+  --color-paper: #1f3a52;
+  --color-panel: #2d4b66;
+  --color-line: #34526c;
+  --color-line-strong: #56758f;
+  --color-ink: #f2f7fa;
+  --color-ink-muted: #c0d2de;
+  --color-ink-subtle: #93abbb;
   background: var(--color-paper);
-  border: 1.5px solid #171614;
+  border: 1.5px solid #1f3a52;
   box-shadow: var(--shadow-overlay);
 }
 :root[data-admin-theme="dark"] .tour-card {
   --color-paper: #ffffff;
-  --color-panel: #efe9dd;
-  --color-line: #e2dacb;
-  --color-line-strong: #cec5b3;
-  --color-ink: #171614;
-  --color-ink-muted: #66615a;
-  --color-ink-subtle: #857f75;
+  --color-panel: #f2f6f8;
+  --color-line: #e1e9ee;
+  --color-line-strong: #c9d6de;
+  --color-ink: #1f3a52;
+  --color-ink-muted: #4f6b7e;
+  --color-ink-subtle: #768d9c;
   border-color: #ffffff;
   box-shadow: 0 28px 70px -12px rgb(0 0 0 / 0.85);
 }
@@ -2055,7 +2060,7 @@
    pulgar blanco con anillo del color del deslizador (--range-color) y el anillo de foco del panel al usar el teclado. */
 @layer components {
   .panel-range {
-    --range-color: var(--color-ink);
+    --range-color: var(--color-brand);
     --range-track: color-mix(in srgb, var(--color-ink) 10%, transparent);
     appearance: none;
     width: 100%;

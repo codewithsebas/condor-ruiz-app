@@ -88,7 +88,7 @@ function MonthGrid({ month, from, to, preview, focus, today, isDisabled, marks =
               onKeyDown={(e) => onKey(e, iso)}
               className={`relative grid h-9 place-items-center text-[13px] tabular-nums transition-colors duration-100 disabled:cursor-not-allowed disabled:text-ink-subtle/70 disabled:line-through aria-disabled:cursor-not-allowed ${
                 isStart || isEnd
-                  ? "z-1 rounded-full bg-ink font-bold text-paper"
+                  ? "z-1 rounded-full bg-brand font-bold text-on-brand"
                   : inRange
                     ? `bg-ink/8 font-semibold text-ink ${col === 0 ? "rounded-l-full" : ""} ${col === 6 ? "rounded-r-full" : ""}`
                     : `rounded-full ${mark ? MARK_CELL[mark] : reason ? "text-ink-subtle/70" : "text-ink enabled:hover:bg-ink/6"} ${iso === today ? "font-bold" : ""}`

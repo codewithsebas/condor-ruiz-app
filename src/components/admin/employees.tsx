@@ -170,7 +170,7 @@ export function EmployeesView() {
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-muted">Cada persona entra con su propio correo; el rol decide qué puede ver y hacer</p>
-          <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.empleados.label}</h1>
+          <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.empleados.label}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button icon={<ShieldIcon size={15} />} onClick={() => setShowRoles(true)}>
@@ -664,7 +664,7 @@ function EmployeeEditor({
                 return (
                   <label
                     key={role}
-                    className={`flex cursor-pointer flex-col gap-1 rounded-[18px] border p-3.5 transition-colors ${on ? "border-ink bg-paper" : "border-line-strong hover:bg-paper/60"} ${isSelf && role !== d.role ? "cursor-not-allowed opacity-50" : ""}`}
+                    className={`flex cursor-pointer flex-col gap-1 rounded-[18px] border p-3.5 transition-colors ${on ? "border-brand bg-paper" : "border-line-strong hover:bg-paper/60"} ${isSelf && role !== d.role ? "cursor-not-allowed opacity-50" : ""}`}
                   >
                     <span className="flex items-center gap-2 text-[14px] font-semibold text-ink">
                       <input
@@ -674,7 +674,7 @@ function EmployeeEditor({
                         checked={on}
                         disabled={isSelf && role !== d.role}
                         onChange={() => set({ role })}
-                        className="size-4 accent-[var(--color-ink)]"
+                        className="size-4 accent-[var(--color-brand)]"
                       />
                       {ROLE_LABEL[role]}
                     </span>

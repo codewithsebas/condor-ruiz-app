@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   icons: PANEL_ICONS,
 };
 
-export const viewport: Viewport = { themeColor: "#eef0f2" };
+export const viewport: Viewport = { themeColor: "#e6eef2" };
 
 export default function LoginLayout({ children }: LayoutProps<"/login">) {
   return (

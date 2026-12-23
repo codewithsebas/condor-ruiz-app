@@ -63,7 +63,7 @@ export function PaymentFields({
             return (
               <label
                 key={o.value}
-                className={`flex cursor-pointer items-start gap-2.5 rounded-[18px] border p-3.5 transition-colors ${wide ? "col-span-2" : ""} ${on ? "border-ink bg-panel/60" : "border-line-strong hover:bg-panel/40"}`}
+                className={`flex cursor-pointer items-start gap-2.5 rounded-[18px] border p-3.5 transition-colors ${wide ? "col-span-2" : ""} ${on ? "border-brand bg-panel/60" : "border-line-strong hover:bg-panel/40"}`}
               >
                 <input
                   type="radio"
@@ -71,7 +71,7 @@ export function PaymentFields({
                   value={o.value}
                   checked={on}
                   onChange={() => onChoice(o.value)}
-                  className="mt-0.5 size-4 flex-none accent-[var(--color-ink)]"
+                  className="mt-0.5 size-4 flex-none accent-[var(--color-brand)]"
                 />
                 <span className="min-w-0">
                   <span className="block text-[14px] font-semibold text-ink">{o.label}</span>
@@ -96,7 +96,7 @@ export function PaymentFields({
             return (
               <label
                 key={m.value}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-[14px] font-semibold transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ink has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-paper ${on ? "border-ink bg-ink text-paper" : "border-line-strong text-ink hover:bg-panel/60"}`}
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-[14px] font-semibold transition-colors has-focus-visible:ring-2 has-focus-visible:ring-brand has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-paper ${on ? "border-brand bg-brand text-on-brand" : "border-line-strong text-ink hover:bg-panel/60"}`}
               >
                 <input type="radio" name="pay-method" value={m.value} checked={on} onChange={() => onMethod(m.value)} className="sr-only" />
                 {on && <CheckIcon size={14} />}

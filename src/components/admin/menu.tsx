@@ -84,7 +84,7 @@ export function MenuView() {
     <>
       <header {...enter(0)} className="min-w-0">
         <p className="text-[13px] font-medium text-ink-muted">El menú para elegir en cada reserva</p>
-        <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.menu.label}</h1>
+        <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.menu.label}</h1>
       </header>
 
       <div {...enter(1)}>

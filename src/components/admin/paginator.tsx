@@ -150,7 +150,7 @@ export function Paginator<T>({ p, noun = "registros", className = "" }: { p: Pag
                   aria-label={`Página ${n}`}
                   aria-current={n === p.page ? "page" : undefined}
                   onClick={() => p.setPage(n)}
-                  className={`${pageBtn} ${n === p.page ? "bg-ink text-paper" : "text-ink-muted hover:bg-ink/6 hover:text-ink"}`}
+                  className={`${pageBtn} ${n === p.page ? "bg-brand text-on-brand" : "text-ink-muted hover:bg-ink/6 hover:text-ink"}`}
                 >
                   {n}
                 </button>

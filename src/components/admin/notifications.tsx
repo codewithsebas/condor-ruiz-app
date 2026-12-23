@@ -356,7 +356,7 @@ export function NotificationCenter() {
         {unread.length > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-ink px-1 text-[10px] leading-none font-bold text-paper tabular-nums ring-2 ring-paper motion-safe:animate-pop-in"
+            className="absolute -top-0.5 -right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] leading-none font-bold text-on-brand tabular-nums ring-2 ring-paper motion-safe:animate-pop-in"
           >
             {unread.length > 9 ? "9+" : unread.length}
           </span>

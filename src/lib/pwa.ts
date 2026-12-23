@@ -6,8 +6,8 @@ import { config } from "@/lib/config";
 
 const BG = "#dcc39c";
 const png = (src: string, size: number, purpose: "any" | "maskable" = "any") => ({ src, sizes: `${size}x${size}`, type: "image/png", purpose });
-// El panel: fondo gris claro (el del panel) y el cóndor del logo en sus íconos.
-const PANEL_BG = "#eef0f2";
+// El panel: fondo claro (el del panel) y el cóndor del logo en sus íconos.
+const PANEL_BG = "#e6eef2";
 
 // Favicon e ícono de inicio del panel (metadata de app/admin/layout.tsx y app/login/layout.tsx): el cóndor del logo.
 export const PANEL_ICONS = {

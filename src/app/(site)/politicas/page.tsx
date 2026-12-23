@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { config } from "@/lib/config";
 import { wa } from "@/lib/format";
+import { WEB_HOLD_HOURS } from "@/lib/payments";
 import { getSite } from "@/lib/server/site";
 
 export const metadata: Metadata = {
@@ -28,8 +29,8 @@ export default async function PoliciesPage() {
         <h2 className={h2}>Abono, confirmación y saldo</h2>
         <p>
           La reserva se confirma cuando recibimos el abono del {c.depositPct} % del valor total, o el valor total si prefieres pagarlo de una vez. Al reservar
-          apartamos tu cabaña durante 24 horas (como máximo, hasta el final de tu día de llegada). Si el abono no llega en ese plazo, la reserva vence y la
-          cabaña queda libre. Si ya nos enviaste el comprobante, la mantenemos apartada mientras lo revisamos.
+          apartamos tu cabaña durante {WEB_HOLD_HOURS} horas (como máximo, hasta el final de tu día de llegada). Si el abono no llega en ese plazo, la reserva
+          vence y la cabaña queda libre. Si ya nos enviaste el comprobante, la mantenemos apartada mientras lo revisamos.
         </p>
         <p>El saldo se puede pagar por transferencia antes de llegar o en recepción el día del check-in. El check-out se realiza con el saldo pagado.</p>
         {c.policies.map((p) => (

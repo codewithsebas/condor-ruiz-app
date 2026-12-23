@@ -52,11 +52,12 @@ export function manualPaymentNote(method: PayMethod | "" | undefined, note: stri
 
 /* ───────────── Plazo para pagar el abono ───────────── */
 
-// Una reserva aparta su cabaña desde que se crea y tiene 24 horas para pagar el abono, sin pasar del final de su día de
-// llegada; si no, vence y la cabaña queda libre. Con un comprobante por revisar no vence antes de llegar. La base de datos
-// fija el plazo (trigger reservations_unpaid_until_arrival, renew_hold y payment_proofs_hold); aquí se calcula igual para
+// Una reserva aparta su cabaña desde que se crea. Si la hizo el huésped por la web tiene 2 horas para pagar el abono; si la
+// tomó el equipo (o el equipo le da más tiempo), 24. Nunca pasa del final de su día de llegada; si no hay abono, vence y la
+// cabaña queda libre. Con un comprobante por revisar no vence antes de llegar. La base de datos fija el plazo (trigger reservations_unpaid_until_arrival, renew_hold y payment_proofs_hold); aquí se calcula igual para
 // mostrarlo sin conexión y en modo simulado.
 export const HOLD_HOURS = 24;
+export const WEB_HOLD_HOURS = 2;
 export const holdUntil = (checkIn: string, from: string | number = Date.now(), hours = HOLD_HOURS) =>
   new Date(Math.min(new Date(from).getTime() + hours * 36e5, Date.parse(unpaidUntil(checkIn)))).toISOString();
 

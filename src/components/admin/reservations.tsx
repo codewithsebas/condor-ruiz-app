@@ -112,11 +112,7 @@ export function ReservationsView() {
       <header {...enter(0)} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-ink-muted">{MODULES.reservas.description}</p>
-          <h1
-            id="ad-title"
-            tabIndex={-1}
-            className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink focus:outline-none"
-          >
+          <h1 id="ad-title" tabIndex={-1} className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink focus:outline-none">
             {MODULES.reservas.label}
           </h1>
         </div>

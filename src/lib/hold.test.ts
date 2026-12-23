@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { availability, findUnit, offWebBlocks, type Occupancy } from "@/lib/booking";
-import { holdUntil } from "@/lib/payments";
+import { describe, expect, it, vi } from "vitest";
+import { availability, depositDueAt, findUnit, offWebBlocks, type Occupancy } from "@/lib/booking";
+import { WEB_HOLD_HOURS, holdUntil } from "@/lib/payments";
 import type { CabinType, ReservationStatus } from "@/lib/types";
 
 const CI = "2030-12-19";
@@ -39,7 +39,15 @@ describe("sin sobreventa: una reserva aparta su cabaña desde que se crea", () =
 });
 
 describe("plazo para pagar el abono", () => {
-  it("24 horas desde que se crea", () => {
+  it("por la web, 2 horas desde que se crea", () => {
+    vi.useFakeTimers({ now: new Date("2030-12-01T15:00:00.000Z") });
+    expect(WEB_HOLD_HOURS).toBe(2);
+    expect(depositDueAt(CI)).toBe("2030-12-01T17:00:00.000Z");
+    vi.setSystemTime(new Date("2030-12-20T04:00:00.000Z"));
+    expect(depositDueAt(CI)).toBe("2030-12-20T05:00:00.000Z");
+    vi.useRealTimers();
+  });
+  it("tomada por el equipo, 24 horas", () => {
     expect(holdUntil(CI, "2030-12-01T15:00:00.000Z")).toBe("2030-12-02T15:00:00.000Z");
   });
   it("sin pasar del final del día de llegada (hora de Colombia)", () => {

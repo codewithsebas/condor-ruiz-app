@@ -48,18 +48,21 @@ type TimelineProps = {
   footer?: boolean; // leyenda y ayuda al pie (la primera quincena del mes no la lleva)
   className?: string;
 };
-// Reservas, noches de Booking y bloqueos se ven igual: el cuadro completo de cada día, del primero al último (en una estadía,
-// el de salida), con el mismo borde y las mismas esquinas. Si sigue antes o después del periodo visible, ese lado queda recto y sin margen.
+// Reservas, noches de Booking y bloqueos se ven igual: el cuadro completo de cada noche ocupada, con el mismo borde y las
+// mismas esquinas. El día de salida queda sin pintar: esa noche ya está libre. Si sigue antes o después del periodo visible,
+// ese lado queda recto y sin margen.
 const boxClass = (cut: { l: boolean; r: boolean }) =>
   `relative my-[3px] flex min-w-0 items-center justify-center overflow-hidden border-y border-ink-subtle transition-[filter,box-shadow] duration-150 hover:z-3 hover:shadow-panel hover:brightness-95 ${
     cut.l ? "" : "ml-[3px] rounded-l-[8px] border-l"
   } ${cut.r ? "" : "mr-[2px] rounded-r-[8px] border-r"}`;
+// Lo que se mueve el dedo hacia un lado (px) antes de contar como arrastre y no como un toque.
+const TOUCH_SLOP = 8;
 type Line = { kind: "group"; cabin: CabinType; units: Unit[] } | { kind: "unit"; u: Unit };
 
 // Agrupada por tipo de cabaña: cada tipo muestra por día cuántas unidades quedan libres y su tarifa (lo que se necesita
 // para vender por WhatsApp); debajo, una fila por unidad con sus reservas, bloqueos y noches de Booking. Se ven siempre
 // todas las unidades, también las que no tienen nada en el periodo.
-// Arrastrar sobre noches libres de una unidad (con el mouse) abre «Nueva reserva» con esa cabaña y esas fechas.
+// Arrastrar sobre noches libres de una unidad (con el mouse o con el dedo) abre «Nueva reserva» con esa cabaña y esas fechas.
 export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlock, onStay, onOpen, footer = true, className = "" }: TimelineProps) {
   const { data, cabinLabel } = useAdmin();
   const calBlocks = useCalBlocks();
@@ -68,24 +71,23 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
   const cellAnchor = useRef<HTMLElement | null>(null);
   const [cell, setCell] = useState<{ u: Unit; d: string } | null>(null);
   const [sel, setSel] = useState<{ u: Unit; a: string; b: string } | null>(null);
-  const drag = useRef<{ u: Unit; a: string; b: string; el: HTMLElement; moved: boolean } | null>(null);
   const mouseClick = useRef(false);
   const n = days.length;
   const from = days[0];
   const to = days[n - 1];
   const idx = (d: string) => nightsBetween(from, d);
   const compact = width < 640;
-  // Columna de nombres y ancho mínimo de media jornada según el espacio: sin desplazamiento horizontal salvo que no haya otra opción.
+  // Columna de nombres y ancho mínimo de cada día según el espacio: sin desplazamiento horizontal salvo que no haya otra opción.
   const label = compact ? 112 : 184;
-  // Ancho mínimo de media jornada según cuántos días se ven (las columnas crecen para llenar el ancho): pocos días, más
-  // aire; un mes completo, apretado. Desde 22 px cabe la tarifa.
-  const half = n <= 3 ? (compact ? 22 : 48) : n <= 7 ? (compact ? 14 : 30) : n <= 16 ? (compact ? 12 : width < 900 ? 14 : 22) : 10;
-  const showRates = half >= 22;
+  // Ancho mínimo de cada día según cuántos se ven (las columnas crecen para llenar el ancho): pocos días, más aire; un mes
+  // completo, apretado. Desde 44 px cabe la tarifa.
+  const dayMin = n <= 3 ? (compact ? 44 : 96) : n <= 7 ? (compact ? 28 : 60) : n <= 16 ? (compact ? 24 : width < 900 ? 28 : 44) : 20;
+  const showRates = dayMin >= 44;
   // Si el periodo no cabe (una pantalla muy angosta) la tabla se desplaza a lo ancho. La fila de los días no queda fija
   // al bajar: se desplaza con la página.
-  const overflows = label + n * 2 * half > width;
+  const overflows = label + n * dayMin > width;
 
-  const visible = data.reservations.filter((r) => r.checkIn <= to && r.checkOut >= from && rows.some((u) => occupies(r, u)));
+  const visible = data.reservations.filter((r) => r.checkIn <= to && r.checkOut > from && rows.some((u) => occupies(r, u)));
   const lines = useMemo<Line[]>(() => {
     const out: Line[] = [];
     for (const cabin of [...new Map(rows.map((u) => [u.cabin.id, u.cabin])).values()]) {
@@ -99,7 +101,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
   useEffect(() => {
     const el = scroller.current;
     if (!el || today < from || today > to) return;
-    el.scrollLeft = Math.max(0, idx(today) * half * 2 - el.clientWidth / 3);
+    el.scrollLeft = Math.max(0, idx(today) * dayMin - el.clientWidth / 3);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from]);
 
@@ -118,66 +120,78 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
     return b;
   };
 
-  // Arrastre con el mouse: se sigue al puntero por toda la ventana hasta soltar.
+  // Arrastre: se sigue al puntero por toda la ventana hasta soltar. Con el dedo empieza al moverlo hacia un lado: hacia arriba
+  // o abajo la página se desplaza (touch-pan-y en cada día; el navegador cancela el puntero) y un toque abre las acciones del
+  // día. Si la tabla se desplaza a lo ancho, el dedo la desplaza y no elige noches.
   const startDrag = (e: ReactPointerEvent<HTMLButtonElement>, u: Unit, d: string) => {
-    if (e.pointerType !== "mouse" || e.button !== 0) return;
-    e.preventDefault();
-    mouseClick.current = true;
-    drag.current = { u, a: d, b: d, el: e.currentTarget, moved: false };
-    setSel({ u, a: d, b: d });
+    const mouse = e.pointerType === "mouse";
+    if (mouse ? e.button !== 0 : overflows || !e.isPrimary) return;
+    const el = e.currentTarget;
+    const { pointerId, clientX: x0, clientY: y0 } = e;
+    const g = { b: d, moved: false, active: mouse };
+    if (mouse) {
+      e.preventDefault();
+      mouseClick.current = true;
+      setSel({ u, a: d, b: d });
+    }
     const move = (ev: PointerEvent) => {
-      const g = drag.current;
-      const hit = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-cell]");
-      if (!g || !hit || hit.dataset.unit !== g.u.key || !hit.dataset.day) return;
-      const b = reach(g.u, g.a, hit.dataset.day);
+      if (ev.pointerId !== pointerId) return;
+      if (!g.active) {
+        const dx = Math.abs(ev.clientX - x0);
+        if (dx < TOUCH_SLOP || dx < Math.abs(ev.clientY - y0)) return;
+        g.active = true;
+        setSel({ u, a: d, b: d });
+      }
+      // El día sale de la posición a lo ancho: todas las columnas miden lo mismo, y el dedo puede salirse de la fila.
+      const col = el.parentElement!.getBoundingClientRect();
+      const day = addDays(d, Math.floor((ev.clientX - col.left) / col.width));
+      const b = reach(u, d, day < from ? from : day > to ? to : day);
       if (b === g.b) return;
       g.b = b;
-      g.moved ||= b !== g.a;
-      setSel({ u: g.u, a: g.a, b });
+      g.moved ||= b !== d;
+      setSel({ u, a: d, b });
     };
-    const up = () => {
+    // Con el dedo, el gesto es del día donde empezó: ni pasa de quincena ni mueve la página mientras se eligen noches.
+    const touchMove = (ev: TouchEvent) => {
+      ev.stopPropagation();
+      if (g.active && ev.cancelable) ev.preventDefault();
+    };
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      const g = drag.current;
-      drag.current = null;
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      el.removeEventListener("touchmove", touchMove);
       setSel(null);
       // El clic que sigue a soltar el botón ya quedó resuelto aquí; después, los clics vuelven a contar.
       setTimeout(() => (mouseClick.current = false), 0);
-      if (!g) return;
+      if (!g.active || ev.type === "pointercancel") return;
       if (g.moved) {
-        const [lo, hi] = g.a < g.b ? [g.a, g.b] : [g.b, g.a];
-        onNew({ cabinTypeId: g.u.cabin.id, unit: g.u.unit, checkIn: lo, checkOut: addDays(hi, 1) });
+        const [lo, hi] = d < g.b ? [d, g.b] : [g.b, d];
+        onNew({ cabinTypeId: u.cabin.id, unit: u.unit, checkIn: lo, checkOut: addDays(hi, 1) });
       } else {
-        cellAnchor.current = g.el;
-        setCell({ u: g.u, d: g.a });
+        cellAnchor.current = el;
+        setCell({ u, d });
       }
     };
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    if (!mouse) el.addEventListener("touchmove", touchMove, { passive: false });
   };
 
   const rowHeight = compact ? 48 : 56;
-  // El mismo día puede salir alguien y empezar otra estadía o un bloqueo en esa unidad: comparten el cuadro, la mañana de
-  // quien sale y la tarde de lo que empieza.
   // Con día de salida: las noches de Booking y lo que apartó un enlace de reserva.
   const isStay = (b: Block) => isLinkHold(b) || (isChannelBlock(b) && !isClosureBlock(b));
-  const leaves = (u: Unit, d: string) =>
-    data.reservations.some((r) => occupies(r, u) && r.checkOut === d) || calBlocks.some((b) => blocks(b, u) && isStay(b) && addDays(b.to, 1) === d);
-  const starts = (u: Unit, d: string) =>
-    data.reservations.some((r) => occupies(r, u) && r.checkIn === d) || calBlocks.some((b) => blocks(b, u) && b.from === d);
-  // Columnas que ocupa algo del día `a` al día `z` (incluido); `stay`: una estadía, que sale el día `z`.
-  const span = (u: Unit, a: string, z: string, stay: boolean) => {
+  // Columnas que ocupa algo del día `a` al día `z`, los dos incluidos (en una estadía, `z` es la última noche).
+  const span = (a: string, z: string) => {
     const cut = { l: a < from, r: z > to };
-    const start = cut.l ? 2 : 2 + idx(a) * 2 + (leaves(u, a) ? 1 : 0);
-    const end = cut.r ? 2 + n * 2 : 2 + (idx(z) + 1) * 2 - (stay && starts(u, z) ? 1 : 0);
-    return { cut, gridColumn: `${start} / ${end}` };
+    return { cut, gridColumn: `${cut.l ? 2 : 2 + idx(a)} / ${cut.r ? 2 + n : 3 + idx(z)}` };
   };
   const gridStyle: CSSProperties = {
-    gridTemplateColumns: `${label}px repeat(${n * 2}, minmax(${half}px, 1fr))`,
+    gridTemplateColumns: `${label}px repeat(${n}, minmax(${dayMin}px, 1fr))`,
     gridTemplateRows: `auto ${lines.map((l) => (l.kind === "group" ? "38px" : `${rowHeight}px`)).join(" ")}`,
-    minWidth: label + n * 2 * half,
+    minWidth: label + n * dayMin,
   };
   const rate = cell ? nightlyRate(cell.u.cabin, data.seasons, cell.d) : null;
 
@@ -205,7 +219,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                   aria-label={fmtDate(d, true)}
                   aria-current={isToday ? "date" : undefined}
                   className={`@container relative z-20 border-b border-(--cal-line) px-0.5 py-1.5 ${i ? (firstOfMonth ? "border-l-2 border-l-ink-subtle" : "border-l") : "border-l border-l-transparent"}`}
-                  style={{ gridColumn: `${2 + i * 2} / span 2`, background: isToday ? "var(--cal-today-head)" : dayBg(d, today) }}
+                  style={{ gridColumn: 2 + i, background: isToday ? "var(--cal-today-head)" : dayBg(d, today) }}
                 >
                   {/* El número al lado del día; en columnas muy angostas no cabe y va debajo. */}
                   <div className="flex flex-col items-center justify-center gap-0.5 @min-[44px]:flex-row @min-[44px]:gap-1.5">
@@ -215,7 +229,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                       className={`max-w-full truncate text-[11.5px] font-semibold tracking-[.04em] uppercase ${isToday ? "text-ink" : "text-ink-muted"}`}
                     />
                     <span
-                      className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-[13.5px] font-bold tabular-nums ${isToday ? "bg-ink text-paper" : "text-ink"}`}
+                      className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-[13.5px] font-bold tabular-nums ${isToday ? "bg-brand text-on-brand" : "text-ink"}`}
                     >
                       {dt.getUTCDate()}
                     </span>
@@ -252,7 +266,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                         aria-label={text}
                         {...tip(() => text)}
                         className={`@container flex items-center justify-center gap-1 border-b border-(--cal-line) px-0.5 ${i ? "border-l" : ""}`}
-                        style={{ gridRow, gridColumn: `${2 + i * 2} / span 2`, background: dayBg(d, today, true) }}
+                        style={{ gridRow, gridColumn: 2 + i, background: dayBg(d, today, true) }}
                       >
                         <span className={`text-[13px] font-bold tabular-nums ${tone}`}>
                           {f === 0 ? (
@@ -311,16 +325,13 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                 </div>
                 {days.map((d, i) => {
                   const isFree = free(u, d);
-                  // Día de salida sin nada más: la noche se puede vender. Con el mouse, desde la mitad derecha del cuadro, encima
-                  // de la reserva que sale; en el celular, desde la agenda del día.
-                  const shared = isFree && leaves(u, d);
                   return (
                     <div
                       key={d}
                       role="gridcell"
                       aria-label={isFree ? `${fmtDate(d)} libre` : undefined}
                       className={`group relative border-b border-(--cal-line) ${i ? "border-l" : ""}`}
-                      style={{ gridRow, gridColumn: `${2 + i * 2} / span 2`, background: dayBg(d, today) }}
+                      style={{ gridRow, gridColumn: 2 + i, background: dayBg(d, today) }}
                     >
                       {isFree && d >= today && (
                         <button
@@ -347,11 +358,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                             cellAnchor.current = e.currentTarget;
                             setCell({ u, d });
                           }}
-                          className={`absolute grid place-items-center text-ink-subtle opacity-0 transition-opacity duration-150 ${
-                            shared
-                              ? "inset-y-[7px] right-[6px] left-1/2 z-4 rounded-[6px] hover:opacity-100 pointer-coarse:hidden"
-                              : "inset-1 rounded-[10px] group-hover:opacity-100"
-                          } hover:bg-success-soft hover:text-success focus-visible:opacity-100 pointer-coarse:active:bg-ink/6 pointer-coarse:active:opacity-100`}
+                          className={`absolute inset-1 grid place-items-center rounded-[10px] text-ink-subtle opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-success-soft hover:text-success focus-visible:opacity-100 pointer-coarse:active:bg-ink/6 pointer-coarse:active:opacity-100 ${overflows ? "" : "touch-pan-y select-none"}`}
                         >
                           <PlusIcon size={13} />
                         </button>
@@ -362,12 +369,12 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
 
                 {/* Bloqueos, cierres del extranet y noches de Booking */}
                 {calBlocks
-                  .filter((b) => blocks(b, u) && b.from <= to && (isStay(b) ? addDays(b.to, 1) : b.to) >= from)
+                  .filter((b) => blocks(b, u) && b.from <= to && b.to >= from)
                   .map((b) => {
                     const fromBooking = isChannelBlock(b);
                     const stay = isStay(b); // un cierre del extranet se ve como un bloqueo
-                    const last = stay ? addDays(b.to, 1) : b.to;
-                    const { cut, gridColumn } = span(u, b.from, last, stay);
+                    const last = stay ? addDays(b.to, 1) : b.to; // en los textos, el día de salida
+                    const { cut, gridColumn } = span(b.from, b.to);
                     return (
                       <Link
                         key={b.id}
@@ -401,8 +408,6 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                 {(data.bathroomBlocks ?? []).map((k) => {
                   const b = (data.bathrooms ?? []).find((x) => x.id === k.bathroomId);
                   if (!b || b.cabinTypeId !== u.cabin.id || (b.unit !== null && b.unit !== u.unit) || k.to < from || k.from > to) return null;
-                  const start = k.from < from ? 2 : 2 + idx(k.from) * 2;
-                  const end = k.to > to ? 2 + n * 2 : 2 + (idx(k.to) + 1) * 2;
                   const text = `${b.name}: bloqueado del ${fmtDate(k.from)} al ${fmtDate(k.to)} · ${k.notes ? `${k.reason}, ${k.notes}` : k.reason}`;
                   return (
                     <span
@@ -417,7 +422,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                         </span>
                       ))}
                       className="relative z-3 mx-1 mb-[3px] h-[5px] self-end rounded-full bg-[repeating-linear-gradient(90deg,var(--color-yellow-deep)_0_7px,transparent_7px_10px)]"
-                      style={{ gridRow, gridColumn: `${start} / ${end}` }}
+                      style={{ gridRow, gridColumn: span(k.from, k.to).gridColumn }}
                     />
                   );
                 })}
@@ -426,7 +431,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                 {visible
                   .filter((r) => occupies(r, u))
                   .map((r) => {
-                    const { cut, gridColumn } = span(u, r.checkIn, r.checkOut, true);
+                    const { cut, gridColumn } = span(r.checkIn, addDays(r.checkOut, -1));
                     return (
                       <Link
                         key={r.code}
@@ -457,10 +462,11 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                       <div
                         aria-hidden="true"
                         className="@container pointer-events-none relative z-4 my-auto flex h-[calc(100%-12px)] min-w-0 items-center justify-center overflow-hidden rounded-[7px] border-2 border-dashed border-focus bg-success-soft/90 px-1.5 text-[11.5px] font-bold text-success"
-                        style={{ gridRow, gridColumn: span(u, lo, hi, false).gridColumn }}
+                        style={{ gridRow, gridColumn: span(lo, hi).gridColumn }}
                       >
                         <span className="truncate">
-                          {plural(nights, "noche", "noches")}
+                          <span className="@min-[58px]:hidden">{nights}</span>
+                          <span className="hidden @min-[58px]:inline">{plural(nights, "noche", "noches")}</span>
                           <span className="hidden @min-[150px]:inline">{` · ${cop(q.total)}`}</span>
                         </span>
                       </div>
@@ -488,6 +494,11 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
           >
             Arrastra sobre días libres para crear una reserva · clic en un día libre para reservar o bloquear
           </p>
+          {!overflows && (
+            <p className="text-[12px] text-ink-subtle pointer-fine:hidden">
+              Desliza el dedo sobre los días libres de una cabaña para crear una reserva. Toca un día para ver más opciones.
+            </p>
+          )}
         </div>
       )}
 

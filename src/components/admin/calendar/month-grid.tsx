@@ -84,7 +84,7 @@ export function MonthGrid({ month, rows, today, onPick }: { month: string; rows:
             >
               <span className="flex items-center justify-between gap-1">
                 <span
-                  className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-[12.5px] font-bold tabular-nums ${d === today ? "bg-ink text-paper" : inMonth ? "text-ink" : "text-ink-subtle"}`}
+                  className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-[12.5px] font-bold tabular-nums ${d === today ? "bg-brand text-on-brand" : inMonth ? "text-ink" : "text-ink-subtle"}`}
                 >
                   {parseISO(d).getUTCDate()}
                 </span>

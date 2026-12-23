@@ -62,7 +62,7 @@ export function PaymentTermsView() {
     <>
       <header {...enter(0)} className="min-w-0">
         <p className="text-[13px] font-medium text-ink-muted">Cuánto paga el huésped para confirmar su reserva y cómo te paga</p>
-        <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.condiciones.label}</h1>
+        <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.condiciones.label}</h1>
       </header>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
@@ -100,7 +100,7 @@ export function PaymentTermsView() {
             {/* Uso del límite de caracteres. */}
             <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full bg-panel">
               <span
-                className="block h-full rounded-full bg-ink transition-[width] duration-300"
+                className="block h-full rounded-full bg-brand transition-[width] duration-300"
                 style={{ width: `${Math.min(100, (f.instructions.length / TEXT_LIMITS.instructions) * 100)}%` }}
               />
             </span>
@@ -175,7 +175,7 @@ function DepositPanel({ pct, savedPct, onChange, error }: { pct: number; savedPc
                 type="button"
                 aria-pressed={pct === v}
                 onClick={() => onChange(v)}
-                className={`h-8 rounded-full px-3.5 text-[12.5px] font-medium transition-colors ${pct === v ? "bg-ink text-paper" : "bg-panel text-ink-muted hover:bg-line hover:text-ink"}`}
+                className={`h-8 rounded-full px-3.5 text-[12.5px] font-medium transition-colors ${pct === v ? "bg-brand text-on-brand" : "bg-panel text-ink-muted hover:bg-line hover:text-ink"}`}
               >
                 {v === 100 ? "Total" : `${v} %`}
               </button>

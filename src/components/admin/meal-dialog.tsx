@@ -356,7 +356,7 @@ function MenuRow({ item, description, who, onQty }: { item: MealItem; descriptio
           aria-label={qty ? `Un ${name} más` : `Agregar ${name}`}
           disabled={qty >= MAX_MEAL_QTY}
           onClick={() => onQty(qty + 1)}
-          className={`${round} disabled:opacity-40 ${qty ? "bg-ink text-paper hover:bg-ink/85" : "bg-paper text-ink ring-1 ring-line ring-inset after:absolute after:inset-0"}`}
+          className={`${round} disabled:opacity-40 ${qty ? "bg-brand text-on-brand hover:bg-brand/85" : "bg-paper text-ink ring-1 ring-line ring-inset after:absolute after:inset-0"}`}
         >
           <PlusIcon size={14} />
         </button>
@@ -384,7 +384,7 @@ export function BreakfastCard({ r, onEdit }: { r: Reservation; onEdit?: () => vo
     <section aria-labelledby="dt-breakfast" className="@container flex min-w-0 flex-col gap-4 rounded-[22px] bg-paper p-5 ring-1 ring-line ring-inset">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="grid size-11 flex-none place-items-center rounded-full bg-ink text-paper">
+          <span aria-hidden="true" className="grid size-11 flex-none place-items-center rounded-full bg-brand text-on-brand">
             <CoffeeIcon size={20} />
           </span>
           <div className="min-w-0">

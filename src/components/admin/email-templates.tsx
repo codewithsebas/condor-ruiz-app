@@ -115,7 +115,7 @@ export function EmailTemplatesView() {
     <>
       <header {...enter(0)} className="min-w-0">
         <p className="text-[13px] font-medium text-ink-muted">Los correos que reciben los huéspedes</p>
-        <h1 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] leading-tight font-semibold tracking-[-0.025em] text-ink">{MODULES.correos.label}</h1>
+        <h1 className="mt-1 font-title text-[clamp(1.7rem,2.7vw,2.3rem)] leading-tight text-ink">{MODULES.correos.label}</h1>
       </header>
 
       <div {...enter(0.6)}>
@@ -230,7 +230,7 @@ export function EmailTemplatesView() {
                           aria-label={`${on ? "Apagar" : "Activar"} «${e.name}»`}
                           disabled={rows === null || !!busy}
                           onClick={() => toggle(e.kind)}
-                          className={`relative mt-0.5 h-6 w-10 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? "bg-ink" : "bg-ink/20"}`}
+                          className={`relative mt-0.5 h-6 w-10 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? "bg-brand" : "bg-ink/20"}`}
                         >
                           <span
                             aria-hidden="true"

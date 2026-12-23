@@ -62,14 +62,16 @@ type Line = { kind: "group"; cabin: CabinType; units: Unit[] } | { kind: "unit";
 // Agrupada por tipo de cabaña: cada tipo muestra por día cuántas unidades quedan libres y su tarifa (lo que se necesita
 // para vender por WhatsApp); debajo, una fila por unidad con sus reservas, bloqueos y noches de Booking. Se ven siempre
 // todas las unidades, también las que no tienen nada en el periodo.
-// Arrastrar sobre noches libres de una unidad (con el mouse o con el dedo) abre «Nueva reserva» con esa cabaña y esas fechas.
+// Arrastrar sobre noches libres de una unidad (con el mouse o con el dedo) abre las mismas opciones que tocar un día, con esas
+// fechas: reservar, enviar el enlace, bloquear o ver la agenda.
 export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlock, onStay, onOpen, footer = true, className = "" }: TimelineProps) {
   const { data, cabinLabel } = useAdmin();
   const calBlocks = useCalBlocks();
   const tip = useTip();
   const scroller = useRef<HTMLDivElement>(null);
   const cellAnchor = useRef<HTMLElement | null>(null);
-  const [cell, setCell] = useState<{ u: Unit; d: string } | null>(null);
+  // Noches elegidas con las opciones abiertas: de la primera (`a`) a la última (`b`), la misma si se tocó un solo día.
+  const [cell, setCell] = useState<{ u: Unit; a: string; b: string } | null>(null);
   const [sel, setSel] = useState<{ u: Unit; a: string; b: string } | null>(null);
   const mouseClick = useRef(false);
   const n = days.length;
@@ -127,11 +129,14 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
     const mouse = e.pointerType === "mouse";
     if (mouse ? e.button !== 0 : overflows || !e.isPrimary) return;
     const el = e.currentTarget;
+    // El tooltip de los días que se van recorriendo taparía la selección y el menú.
+    const hideTip = () => tip(() => null).onPointerLeave?.();
     const { pointerId, clientX: x0, clientY: y0 } = e;
-    const g = { b: d, moved: false, active: mouse };
+    const g = { b: d, active: mouse };
     if (mouse) {
       e.preventDefault();
       mouseClick.current = true;
+      setCell(null);
       setSel({ u, a: d, b: d });
     }
     const move = (ev: PointerEvent) => {
@@ -140,6 +145,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
         const dx = Math.abs(ev.clientX - x0);
         if (dx < TOUCH_SLOP || dx < Math.abs(ev.clientY - y0)) return;
         g.active = true;
+        setCell(null);
         setSel({ u, a: d, b: d });
       }
       // El día sale de la posición a lo ancho: todas las columnas miden lo mismo, y el dedo puede salirse de la fila.
@@ -147,8 +153,8 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
       const day = addDays(d, Math.floor((ev.clientX - col.left) / col.width));
       const b = reach(u, d, day < from ? from : day > to ? to : day);
       if (b === g.b) return;
+      hideTip();
       g.b = b;
-      g.moved ||= b !== d;
       setSel({ u, a: d, b });
     };
     // Con el dedo, el gesto es del día donde empezó: ni pasa de quincena ni mueve la página mientras se eligen noches.
@@ -166,13 +172,11 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
       // El clic que sigue a soltar el botón ya quedó resuelto aquí; después, los clics vuelven a contar.
       setTimeout(() => (mouseClick.current = false), 0);
       if (!g.active || ev.type === "pointercancel") return;
-      if (g.moved) {
-        const [lo, hi] = d < g.b ? [d, g.b] : [g.b, d];
-        onNew({ cabinTypeId: u.cabin.id, unit: u.unit, checkIn: lo, checkOut: addDays(hi, 1) });
-      } else {
-        cellAnchor.current = el;
-        setCell({ u, d });
-      }
+      hideTip();
+      // El menú se abre junto al día donde se soltó.
+      const last = scroller.current?.querySelector<HTMLElement>(`[data-cell][data-unit="${CSS.escape(u.key)}"][data-day="${g.b}"]`);
+      cellAnchor.current = last ?? el;
+      setCell(d < g.b ? { u, a: d, b: g.b } : { u, a: g.b, b: d });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
@@ -193,7 +197,10 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
     gridTemplateRows: `auto ${lines.map((l) => (l.kind === "group" ? "38px" : `${rowHeight}px`)).join(" ")}`,
     minWidth: label + n * dayMin,
   };
-  const rate = cell ? nightlyRate(cell.u.cabin, data.seasons, cell.d) : null;
+  const rate = cell ? nightlyRate(cell.u.cabin, data.seasons, cell.a) : null;
+  const cellNights = cell ? nightsBetween(cell.a, cell.b) + 1 : 0;
+  // Las noches arrastradas siguen marcadas mientras se elige qué hacer con ellas.
+  const picked = sel ?? (cellNights > 1 ? cell : null);
 
   return (
     <div className={`isolate flex flex-col overflow-clip rounded-[22px] bg-panel ${className}`}>
@@ -356,7 +363,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                               return;
                             }
                             cellAnchor.current = e.currentTarget;
-                            setCell({ u, d });
+                            setCell({ u, a: d, b: d });
                           }}
                           className={`absolute inset-1 grid place-items-center rounded-[10px] text-ink-subtle opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-success-soft hover:text-success focus-visible:opacity-100 pointer-coarse:active:bg-ink/6 pointer-coarse:active:opacity-100 ${overflows ? "" : "touch-pan-y select-none"}`}
                         >
@@ -453,9 +460,9 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                   })}
 
                 {/* Selección al arrastrar: noches elegidas y lo que costarían (2 personas). */}
-                {sel?.u.key === u.key &&
+                {picked?.u.key === u.key &&
                   (() => {
-                    const [lo, hi] = sel.a < sel.b ? [sel.a, sel.b] : [sel.b, sel.a];
+                    const [lo, hi] = picked.a < picked.b ? [picked.a, picked.b] : [picked.b, picked.a];
                     const nights = nightsBetween(lo, hi) + 1;
                     const q = computeQuote(u.cabin, lo, addDays(hi, 1), 2, data.seasons, data.site.settings.depositPct);
                     return (
@@ -489,14 +496,14 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
             <CalendarLegend />
           </div>
           <p
-            title="Arrastra sobre los días libres de una cabaña para crear una reserva con esas fechas, o haz clic en un día libre para reservar o bloquear."
+            title="Arrastra sobre los días libres de una cabaña, o haz clic en uno, para reservar, enviar el enlace al huésped o bloquear esas fechas."
             className="hidden min-w-0 truncate text-[12px] text-ink-subtle pointer-fine:block"
           >
-            Arrastra sobre días libres para crear una reserva · clic en un día libre para reservar o bloquear
+            Arrastra sobre días libres, o haz clic en uno, para reservar o bloquear
           </p>
           {!overflows && (
             <p className="text-[12px] text-ink-subtle pointer-fine:hidden">
-              Desliza el dedo sobre los días libres de una cabaña para crear una reserva. Toca un día para ver más opciones.
+              Desliza el dedo sobre los días libres de una cabaña, o toca uno, para reservar o bloquear.
             </p>
           )}
         </div>
@@ -509,9 +516,20 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
             <div>
               <p className="text-[12px] font-bold tracking-[.04em] text-success uppercase">Libre</p>
               <p className="mt-0.5 text-[15px] font-bold text-ink">{cabinLabel(cell.u.cabin.id, cell.u.unit)}</p>
-              <p className="text-[13px] text-ink-muted">{fmtFullDate(cell.d)}</p>
-              {rate && (
-                <p className="mt-1 text-[13px] text-ink">{`Noche para ${rate.fromGuests}: ${cop(rate.couple)}${rate.season ? ` · ${rate.season.nombre}` : ""}`}</p>
+              {cellNights > 1 ? (
+                <>
+                  <p className="text-[13px] text-ink-muted">{`Llega el ${fmtDate(cell.a).toLowerCase()} · sale el ${fmtDate(addDays(cell.b, 1)).toLowerCase()}`}</p>
+                  <p className="mt-1 text-[13px] text-ink">
+                    {`${plural(cellNights, "noche", "noches")} para 2: ${cop(computeQuote(cell.u.cabin, cell.a, addDays(cell.b, 1), 2, data.seasons, data.site.settings.depositPct).total)}`}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-[13px] text-ink-muted">{fmtFullDate(cell.a)}</p>
+                  {rate && (
+                    <p className="mt-1 text-[13px] text-ink">{`Noche para ${rate.fromGuests}: ${cop(rate.couple)}${rate.season ? ` · ${rate.season.nombre}` : ""}`}</p>
+                  )}
+                </>
               )}
             </div>
             <div className="flex flex-col gap-1.5">
@@ -522,10 +540,10 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                 onClick={() => {
                   const c = cell;
                   setCell(null);
-                  onNew({ cabinTypeId: c.u.cabin.id, unit: c.u.unit, checkIn: c.d, checkOut: addDays(c.d, 1) });
+                  onNew({ cabinTypeId: c.u.cabin.id, unit: c.u.unit, checkIn: c.a, checkOut: addDays(c.b, 1) });
                 }}
               >
-                Nueva reserva desde este día
+                {cellNights > 1 ? "Nueva reserva en estas fechas" : "Nueva reserva desde este día"}
               </Button>
               <Button
                 icon={<LinkIcon size={15} />}
@@ -533,7 +551,7 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                 onClick={() => {
                   const c = cell;
                   setCell(null);
-                  onLink({ type: c.u.cabin.id, unit: c.u.unit, from: c.d, to: addDays(c.d, 1) });
+                  onLink({ type: c.u.cabin.id, unit: c.u.unit, from: c.a, to: addDays(c.b, 1) });
                 }}
               >
                 Enlace para el huésped
@@ -544,20 +562,20 @@ export function Timeline({ days, rows, today, width, onDay, onNew, onLink, onBlo
                 onClick={() => {
                   const c = cell;
                   setCell(null);
-                  onBlock(newBlockDraft(c.u.cabin.id, c.u.unit, c.d));
+                  onBlock({ ...newBlockDraft(c.u.cabin.id, c.u.unit, c.a), to: c.b });
                 }}
               >
-                Bloquear desde este día
+                {cellNights > 1 ? `Bloquear estos ${cellNights} días` : "Bloquear desde este día"}
               </Button>
               <Button
                 variant="ghost"
                 className="justify-start"
                 onClick={() => {
                   setCell(null);
-                  onDay(cell.d);
+                  onDay(cell.a);
                 }}
               >
-                Ver la agenda del día
+                {cellNights > 1 ? `Ver la agenda del ${fmtDate(cell.a).toLowerCase()}` : "Ver la agenda del día"}
               </Button>
             </div>
           </div>
